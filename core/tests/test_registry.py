@@ -346,3 +346,48 @@ def test_accepts_limits_come_from_the_action_schema(authed):
     assert limits["notes"]["body"] > 1000
     assert [c["kind"] for c in r["capture"]] == ["task", "event", "shopping", "note"]  # stable order for the UI
     assert {c["kind"]: c["saved"] for c in r["capture"]}["shopping"] == "Dodano do zakupów"
+
+
+# --- assistant hints and item names come from the manifests -------------------------------------------------------------
+def test_prompt_hints_are_only_for_the_modules_the_assistant_can_use(authed):
+    from app import db
+    from app.hub import hub
+    from modules.assistant.backend import service
+
+    with db.SessionLocal() as s:
+        ctx = service.Ctx(s, "assistant", hub)
+        only_tasks = service.module_hints(ctx, {"tasks"})
+        assert len(only_tasks) == 1 and "tasks__add_task" in only_tasks[0] and "calendar__create_event" not in only_tasks[0]
+        every = " ".join(service.module_hints(ctx, {"calendar", "tasks", "shopping", "notes", "links"}))
+        for tool in ("calendar__create_event", "tasks__add_task", "shopping__add_item", "notes__create", "links__link", "calendar__delete_event"):
+            assert tool in every
+        assert service.module_hints(ctx, {"mail"}) == []  # mail has no hint (and a closed gate)
+        prompt = service.system_prompt(ctx, "UTC", ["Zadania"], [], only_tasks)
+        assert "tasks__add_task" in prompt and "shopping__add_item" not in prompt  # a module that is not there is not mentioned
+
+
+def test_every_hint_names_tools_that_exist(authed):
+    """A hint that names a tool no action provides would send the model after something missing."""
+    import json
+    import re
+    from pathlib import Path
+
+    from app.hub import hub
+
+    for path in sorted((Path(__file__).parents[2] / "modules").glob("*/manifest.json")):
+        m = json.loads(path.read_text(encoding="utf-8"))
+        for tool in re.findall(r"\b([a-z]+__[a-z_]+)\b", m.get("assistant", {}).get("hint", "")):
+            assert tool.replace("__", ".") in hub.actions, f"{m['id']}: hint names {tool}"
+
+
+def test_resolve_names_an_existing_item_by_ref(authed):
+    t = authed.post("/api/m/tasks", json={"title": "Zapłacić za prąd"}).json()["id"]
+    assert authed.get("/api/hub/resolve", params={"ref": f"tasks:{t}"}).json()["title"] == "Zapłacić za prąd"
+    assert authed.get("/api/hub/resolve", params={"ref": "tasks:9999"}).status_code == 404
+    assert authed.get("/api/hub/resolve", params={"ref": "nonsense"}).status_code == 422
+
+
+def test_alarm_actions_are_named_for_the_assistant_card(authed):
+    items = {i["module"]: i for i in authed.get("/api/hub/registry").json()["items"]}
+    assert items["alarms"]["actions"] == {"create": "create", "update": "set_enabled", "id_field": "id"}
+    assert items["calendar"]["actions"]["delete"] == "delete_event" and items["calendar"]["actions"]["id_field"] == "id"

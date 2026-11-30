@@ -476,7 +476,7 @@
         },
         "hint": {
           "type": "string",
-          "maxLength": 600
+          "maxLength": 1500
         },
         "gate_notice": {
           "type": "string",

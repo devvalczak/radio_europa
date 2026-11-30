@@ -2,7 +2,7 @@
   "contract": 1,
   "id": "links",
   "name": "Tagi i powiązania",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Tagi wspólne dla notatek, zadań, wydarzeń i zakupów oraz powiązania między elementami (np. zadanie z maila).",
   "permissions": [],
   "actions": [
@@ -29,5 +29,8 @@
       "name": "set_tags",
       "description": "Ustawia tagi elementu ('ref' to 'moduł:id'); zastępuje dotychczasowe tagi tej listy. Tagi są małymi literami, bez #."
     }
-  ]
+  ],
+  "assistant": {
+    "hint": "Elementy są adresowane jako „moduł:id” (np. tasks:5, notes:12; id zwracają narzędzia list/search). Gdy użytkownik prosi o powiązanie rzeczy lub o tag, użyj links__link albo links__set_tags (wymaga istniejących elementów — najpierw je znajdź lub utwórz i użyj zwróconego id); „co mam z tagiem …” to links__find_by_tag, „co jest powiązane z …” to links__list_links."
+  }
 }

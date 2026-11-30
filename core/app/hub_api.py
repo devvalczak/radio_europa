@@ -238,6 +238,18 @@ def build_router(hub: Hub) -> APIRouter:
     def _bad(exc: links.LinkError):
         return HTTPException(422, str(exc))
 
+    @router.get("/hub/resolve")
+    def resolve_ref(ref: str = Query(..., max_length=48), db: Session = Depends(get_db)):
+        """What a ref ("tasks:5") points to now (title, subtitle, href), through the module's resolve hook. Lets a card show
+        an existing item by name without knowing the module's routes."""
+        try:
+            found = links.resolve(hub, db, [ref])
+        except links.LinkError as exc:
+            raise _bad(exc) from None
+        if ref not in found:
+            raise HTTPException(404, "Nie ma takiego elementu.")
+        return found[ref].model_dump(exclude_none=True)
+
     def _exists(db: Session, ref: str) -> None:
         try:
             if ref not in links.resolve(hub, db, [ref]):

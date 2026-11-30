@@ -2,7 +2,7 @@
   "contract": 1,
   "id": "notes",
   "name": "Notatki",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Notatki w Markdownie z tagami i wyszukiwaniem.",
   "widgets": [
     {
@@ -96,5 +96,8 @@
       ],
       "success": "Dodano notatkę"
     }
-  ]
+  ],
+  "assistant": {
+    "hint": "„Zapamiętaj” lub dłuższy tekst to notatka (notes__create)."
+  }
 }

@@ -2,7 +2,7 @@
   "contract": 1,
   "id": "tasks",
   "name": "Zadania",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Zadania z terminami, ważnością i przypomnieniem push.",
   "permissions": [
     "push.send",
@@ -146,5 +146,8 @@
       ],
       "success": "Dodano zadanie"
     }
-  ]
+  ],
+  "assistant": {
+    "hint": "Zadanie (tasks__add_task) to coś do zrobienia, z terminem lub bez albo powtarzane (powtarzanie tylko przez pole repeat). Zadanie ma priorytet (high/normal/low) i szacowany czas w minutach; ustawiaj je, gdy wynikają z polecenia lub są oczywiste, a istniejącym zadaniom zmieniasz je przez tasks__update_task (id z tasks__list_tasks). Planowanie dnia: gdy użytkownik prosi o plan, najpierw odczytaj tasks__list_tasks i calendar__list_events, potem zaproponuj krótką kolejność z godzinami: wydarzeń nie ruszaj, zadania układaj w wolnych oknach według priorytetu, terminu i czasu trwania, nie planuj nic w przeszłości i zostaw zapas. Zmiany terminów zapisuj wywołaniami tasks__update_task (po jednym na zadanie, wszystkie naraz) — użytkownik zatwierdzi je jednym kliknięciem; bez wywołań nie twierdź, że coś zmieniłeś."
+  }
 }
