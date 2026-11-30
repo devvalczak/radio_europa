@@ -44,7 +44,7 @@ def render(events: list[Event], *, tz_name: str, now: datetime, host: str = "jar
              "X-PUBLISHED-TTL:PT1H"]
     stamp = _utc(now)
     for e in events:
-        lines += ["BEGIN:VEVENT", f"UID:event-{e.id}@{host}", f"DTSTAMP:{stamp}"]
+        lines += ["BEGIN:VEVENT", f"UID:event-{getattr(e, 'uid_key', e.id)}@{host}", f"DTSTAMP:{stamp}"]
         if e.all_day:
             first = _local_date(e.start, tz).date()
             last = _local_date(e.end, tz).date() if e.end else first

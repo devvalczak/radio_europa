@@ -178,7 +178,8 @@ wstecz (kontrakt zostaje `1`); nowe pole musi być dopisane do `manifest.schema.
   pasku kart telefonu.
 - `brief`: sekcja porannego briefu (`section`, `title`, `action`, `input`, `order`, `default`). Brief woła akcję bez pytania, więc loader
   wymaga `readonly` i braku `confirm` oraz waliduje `input` modelem akcji. **Napisanie** sekcji (zamiana wyniku na linie) zostaje w module `brief`,
-  po id sekcji.
+  po id sekcji. Ta sama deklaracja zasila `GET /api/m/brief/today` (surowe wyniki dla ekranu „Dziś” i kafelka): dane sekcji ma więc jeden właściciel,
+  a `input` musi dawać dość danych dla wszystkich odbiorców (pogoda prosi o 3 dni, brief używa dzisiejszego).
 - Własne komponenty zostają wyjątkiem: ekran „Dziś” i kafelek „Dzisiaj” wołają akcje po nazwach.
 
 ### Bezpieczeństwo

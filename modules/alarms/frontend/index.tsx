@@ -87,7 +87,9 @@ function Page() {
           <Button variant="primary" disabled={!draft.time}
             onClick={() => save(async () => {
               if (editing) {
-                await api.put(`/${editing.id}`, { ...draft, tz: editing.tz, enabled: editing.enabled });
+                // the switch can be flipped while the form is open: take enabled/tz from the list, not from the copy made on "Edytuj"
+                const now = alarms.find((a) => a.id === editing.id) ?? editing;
+                await api.put(`/${editing.id}`, { ...draft, tz: now.tz, enabled: now.enabled });
                 stopEditing();
                 toast(t("saved"));
               } else {

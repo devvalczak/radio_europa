@@ -152,8 +152,13 @@ Pełny opis: `docs/MODULE_CONTRACT.md` → „Integracja z resztą aplikacji”.
 - **Jedna bramka AI:** `hub.assistant_hidden(db)`; poczta bez zgody jest wycięta z narzędzi, promptu, stanu czatu i odpowiedzi `links`. Brief składa się bez AI i czyta pocztę (nadawcy/tematy na stronie, w push licznik).
 - **Poprawki znalezione przy okazji:** trwałe id maili (migracja 0017, `mail.get_message` przyjmuje też `id`), `task_created`/`task_done`/`event_created` emitowane także z tras REST i przycisku „Zrobione”,
   powiadomienia zadań/kalendarza/alarmów otwierają konkretny element (`?id=`), alarmy mają edycję, tagi i „Powiązane”, newsy `resolve` i `ref`, zadania deklarują `ai.complete`.
-- **Zostało własnym kodem (świadomie):** ekran „Dziś” (`Today.tsx`) i kafelek „Dzisiaj” (`modules/brief/frontend/today.tsx`) wołają akcje po nazwach (wyjątek z kontraktu); nowy rodzaj zdania w „Dodaj zdaniem”
-  wymaga najpierw obsługi w `capture.py`; jeden typ elementu na moduł (adres `<moduł>:<id>` bez typu); nikt nie subskrybuje zdarzeń (`@module.on`) — brak sensownego pierwszego odbiorcy.
+- **Wydarzenia cykliczne (po 4a, ta sama gałąź):** migracja `0018`, `core/app/recurrence.py` (czyste funkcje, testy `test_recurrence.py`), `modules/calendar/backend/series.py`,
+  formularz kalendarza z polem „Powtarzaj” i oknem „Cała seria / Tylko to wydarzenie”, akcje asystenta z `repeat`/`occurrence`/`scope`, „Dodaj zdaniem” (powtarzanie z godziną = wydarzenie).
+  Brak: końca serii, zakresu „to i następne”, wysyłania serii do CalDAV (zostaje w Jarvisie), weryfikacji na żywo w telefonie i Google (kanał iCal rozwija serię na pojedyncze wydarzenia).
+- **„Dziś” z jednej kompozycji:** `GET /api/m/brief/today` składa sekcje z deklaracji `brief` (surowy wynik akcji albo błąd per sekcja); ekran „Dziś” i kafelek „Dzisiaj”
+  biorą z niego dane zamiast wołać akcje po nazwach, wyglądają i działają jak wcześniej (sprawdzone w przeglądarce: odhaczenie z „Cofnij”, „Na jutro”, stany puste, 9 motywów).
+  Dalej własnym kodem: rysowanie sekcji po id i trasy zadań dla odhaczenia/„Na jutro”.
+- **Zostało własnym kodem (świadomie):** nowy rodzaj zdania w „Dodaj zdaniem” wymaga najpierw obsługi w `capture.py`; jeden typ elementu na moduł (adres `<moduł>:<id>` bez typu); nikt nie subskrybuje zdarzeń (`@module.on`) — brak sensownego pierwszego odbiorcy.
 - **Nieweryfikowane:** karta zatwierdzenia asystenta z nazwą elementu z `/api/hub/resolve` (UI sprawdzone tsc i testami backendu, nie z żywym AI), AI nadal nigdy nie sprawdzone u prawdziwego dostawcy.
   Zrzuty (9 motywów, desktop i telefon) obejrzane dla alarmów, „Utwórz z…”, „Dodaj zdaniem”, pulpitu i Ustawień.
 
@@ -174,8 +179,8 @@ Kontynuujemy projekt Jarvis w repo radio_europa. Przeczytaj CLAUDE.md, docs/HAND
 Najpierw git pull, make test (albo make dev-local-init) i cd frontend && npm run build — wszystko ma być zielone.
 [Jeśli już uruchomiłem aplikację: napisz gdzie (Mac dev / Linux make up) i wklej moje uwagi z używania. Diagnostyki nie
 poprawiamy, dopóki sam nie wkleję jej wyniku.]
-Cel sesji: [wpisz]. Kandydaci z sekcji 4 „Nie zrobione” i 4a „Zostało własnym kodem”: poranny brief i „Dziś” z jednej agendy, „Utwórz z…” w newsach, wydarzenia
-cykliczne, weryfikacja na żywo (w tym AI u prawdziwego dostawcy — wkleję wyniki z Ustawienia → AI). Nie dodawaj nowych modułów ani ekranów bez pytania. Zacznij od analizy, zaproponuj plan, PYTAJ MNIE o zdanie i implementuj dopiero po akceptacji.
+Cel sesji: [wpisz]. Kandydaci (wydarzenia cykliczne, „Utwórz z…” w newsach i „Dziś” z jednej kompozycji są już zrobione): koniec serii i zakres „to i następne” dla wydarzeń cyklicznych,
+weryfikacja na żywo (w tym AI u prawdziwego dostawcy — wkleję wyniki z Ustawienia → AI; seria w telefonie i Google przez iCal). Nie dodawaj nowych modułów ani ekranów bez pytania. Zacznij od analizy, zaproponuj plan, PYTAJ MNIE o zdanie i implementuj dopiero po akceptacji.
 Pracuję na macOS w VS Code bez Pythona/Node na hoście (dev w Dockerze) — komendy dla mnie podawaj w tej formie (make dev,
 make dev-test, make dev-build). Każdy ekran sprawdź we wszystkich motywach i na telefonie. Poprawki wypychaj na swoją gałąź;
 do main tylko gdy poproszę.

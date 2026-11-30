@@ -1,5 +1,5 @@
 import { ApiError, clearHashParams, createT, moduleApi, ModuleDef, useHashParam } from "@jarvis/sdk";
-import { Button, Card, ErrorText, Muted, PageTitle, Row, toast } from "@jarvis/ui";
+import { Button, Card, CreateFrom, ErrorText, Muted, PageTitle, Row, toast } from "@jarvis/ui";
 import { useCallback, useEffect, useState } from "react";
 import pl from "../locales/pl.json";
 
@@ -117,6 +117,8 @@ function Page() {
                 {a.link ? <a href={a.link} target="_blank" rel="noopener noreferrer">{a.title}</a> : a.title}
                 <small className="muted block">{a.source} · {when(a.published)}</small>
               </span>
+              {/* e.g. a task "Przeczytać: …" linked back to the article (what can be created comes from the manifests) */}
+              <CreateFrom itemRef={`news:${a.id}`} title={a.title} text={a.link ?? ""} />
             </li>
           ))}
         </ul>

@@ -168,3 +168,69 @@ def test_saving_after_brief_time_waits_for_tomorrow(authed, pushes, monkeypatch)
     with SessionLocal() as db:
         brief.task_send(Ctx(db, "brief", hub))
     assert len(pushes) == 1
+
+
+def test_settings_survive_a_module_that_is_down(authed):
+    """A saved section of a module that failed to load must not make the settings unsaveable: the page sends back the saved
+    list (which still names it) with every change; the brief simply skips the section meanwhile."""
+    from app.hub import hub
+
+    configure(authed, sections=["weather", "tasks"])
+    entry = next(m for m in hub.modules if m["id"] == "weather")
+    entry["status"] = "error"
+    try:
+        saved = authed.get("/api/m/brief/settings").json()
+        assert "weather" in saved["sections"] and "weather" not in {x["id"] for x in saved["sections_all"]}
+        r = authed.put("/api/m/brief/settings", json={**saved, "time": "08:00"})  # what the page does when the time changes
+        assert r.status_code == 200, r.text
+        assert "weather" in r.json()["sections"]  # still wanted once the module is back
+        assert authed.put("/api/m/brief/settings", json={**saved, "sections": ["horoscope"]}).status_code == 422  # typos still fail
+    finally:
+        entry["status"] = "ok"
+
+
+# --- /today: what the screens show, composed from the manifests --------------------------------------------------------------
+def test_today_is_login_only(client):
+    assert client.get("/api/m/brief/today").status_code == 401
+
+
+def test_today_gives_each_declared_section_its_raw_result(authed):
+    now = datetime.now(UTC)
+    authed.post("/api/m/tasks", json={"title": "Zaległe", "due": iso(now - timedelta(days=2))})
+    authed.post("/api/m/calendar", json={"title": "Spotkanie", "start": iso(now + timedelta(hours=1))})
+    got = authed.get("/api/m/brief/today").json()["sections"]
+    assert [s["id"] for s in got] == ["weather", "calendar", "tasks", "mail", "shopping", "news"]  # the manifests' order
+    by = {s["id"]: s for s in got}
+    assert [t["title"] for t in by["tasks"]["data"]] == ["Zaległe"] and by["tasks"]["data"][0]["overdue"] is True and by["tasks"]["error"] is None
+    assert [e["title"] for e in by["calendar"]["data"]] == ["Spotkanie"]
+    assert by["shopping"]["data"]["items"] == [] and by["mail"]["data"] == []
+    assert by["tasks"]["module"] == "tasks" and by["tasks"]["href"] == "#/tasks" and by["tasks"]["title"] == "Zadania"
+
+
+def test_one_failing_section_does_not_take_the_others_down(authed):
+    got = {s["id"]: s for s in authed.get("/api/m/brief/today").json()["sections"]}
+    assert got["weather"]["data"] is None and got["weather"]["error"]["code"] == "location_not_found"  # no location yet
+    assert got["tasks"]["error"] is None and got["tasks"]["data"] == []
+
+
+def test_a_module_that_is_not_running_is_not_in_the_list(authed):
+    entry = next(m for m in hub.modules if m["id"] == "shopping")
+    entry["status"] = "error"
+    try:
+        ids = [s["id"] for s in authed.get("/api/m/brief/today").json()["sections"]]
+        assert "shopping" not in ids and "tasks" in ids
+    finally:
+        entry["status"] = "ok"
+
+
+def test_today_can_be_narrowed_to_some_sections(authed):
+    got = authed.get("/api/m/brief/today", params={"only": "tasks,calendar,nonsense"}).json()["sections"]
+    assert [s["id"] for s in got] == ["calendar", "tasks"]
+
+
+def test_today_sees_the_occurrences_of_a_series(authed):
+    now = datetime.now(UTC).replace(microsecond=0, second=0)
+    authed.post("/api/m/calendar", json={"title": "Co dzień", "start": iso(now - timedelta(days=30) + timedelta(minutes=5)),
+                                         "repeat": "daily", "tz": "Europe/Warsaw"})
+    events = {s["id"]: s for s in authed.get("/api/m/brief/today").json()["sections"]}["calendar"]["data"]
+    assert len(events) >= 1 and all(e["title"] == "Co dzień" and e["occurrence"] == e["start"] for e in events)

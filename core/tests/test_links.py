@@ -278,3 +278,22 @@ def test_removing_a_feed_forgets_its_articles_links(authed):
 
     with db.SessionLocal() as s:
         assert s.query(EntityLink).count() == 0
+
+
+def test_assistant_does_not_even_see_tags_that_only_mail_has(authed):
+    """Tag names are the user's own words about an item: a tag that exists only on a mail stays unnamed while AI is not allowed."""
+    from app import db
+    from app.hub import hub
+
+    t, mail = _task(authed), _mail_message()
+    authed.put("/api/hub/tags", json={"ref": f"mail:{mail}", "tags": ["bank", "wspolny"]})
+    authed.put("/api/hub/tags", json={"ref": f"tasks:{t}", "tags": ["wspolny"]})
+
+    def seen():
+        with db.SessionLocal() as s:
+            return {x["tag"]: x["count"] for x in hub.call("links.list_tags", {}, actor="module:assistant", db=s)}
+
+    assert seen() == {"wspolny": 1}  # "bank" is hidden, and "wspolny" counts only the task
+    assert {x["tag"]: x["count"] for x in authed.get("/api/hub/tags").json()} == {"bank": 1, "wspolny": 2}  # the user sees all
+    authed.put("/api/m/mail/settings", json={"allow_ai": True})
+    assert seen() == {"bank": 1, "wspolny": 2}

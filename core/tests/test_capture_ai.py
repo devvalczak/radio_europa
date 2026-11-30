@@ -93,11 +93,13 @@ def test_event_without_a_date_is_flagged_not_invented(authed, model):
     assert out["problem"] == "no_date" and out["due"] is None
 
 
-def test_repeat_only_for_tasks_with_a_date():
+def test_repeat_needs_a_date_and_only_tasks_and_events_repeat():
     r = capture_ai.build({"kind": "task", "title": "x", "repeat": "daily"}, WAW, KINDS)
     assert r["repeat"] is None  # no date, so nothing to repeat from
     r = capture_ai.build({"kind": "event", "title": "x", "repeat": "daily", "due": "2026-12-02T09:00:00+01:00"}, WAW, KINDS)
-    assert r["repeat"] is None
+    assert r["repeat"] == "daily" and r["input"]["repeat"] == "daily" and r["input"]["tz"] == "Europe/Warsaw"  # a repeating event
+    r = capture_ai.build({"kind": "note", "title": "x", "repeat": "daily", "due": "2026-12-02T09:00:00+01:00"}, WAW, KINDS)
+    assert r["repeat"] is None  # a note does not repeat
 
 
 def test_provider_errors_and_no_ai(authed, model):
@@ -138,3 +140,16 @@ def test_parse_endpoint_reports_whether_ai_is_available(authed, model, monkeypat
     assert authed.post("/api/hub/capture/parse", json={"text": "jutro 9 test"}).json()["ai"] is True
     monkeypatch.setattr(settings, "ai_provider", "")
     assert authed.post("/api/hub/capture/parse", json={"text": "jutro 9 test"}).json()["ai"] is False
+
+
+def test_ai_prompt_offers_only_the_kinds_that_exist():
+    from datetime import UTC
+
+    now = datetime(2026, 11, 26, 10, 0, tzinfo=UTC)
+    full = capture_ai._system(WAW, now, KINDS)
+    assert ('"kind" ("task" = coś do zrobienia, "event" = spotkanie o konkretnej dacie, "shopping" = rzecz do kupienia, '
+            '"note" = notatka)') in full  # unchanged with every module loaded
+    no_shop = capture_ai._system(WAW, now, {k: v for k, v in KINDS.items() if k != "shopping"})
+    assert '"shopping" =' not in no_shop and '"task" =' in no_shop
+    with pytest.raises(capture_ai.BadOutput):  # and an answer naming a kind nobody serves is refused, not saved
+        capture_ai.build({"kind": "shopping", "title": "mleko"}, WAW, {k: v for k, v in KINDS.items() if k != "shopping"})

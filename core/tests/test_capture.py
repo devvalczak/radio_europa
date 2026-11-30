@@ -97,12 +97,32 @@ def test_repeat_phrases():
     assert (r["kind"], r["repeat"], r["title"], r["all_day"]) == ("task", "weekly", "Zapłacić za prąd", True)
     assert r["input"]["repeat"] == "weekly" and r["input"]["tz"] == "Europe/Warsaw"
     d = run("codziennie o 8 leki")
-    assert (d["kind"], d["repeat"], d["title"]) == ("task", "daily", "Leki")  # a repeating item is a task, not an event
+    assert (d["kind"], d["repeat"], d["title"]) == ("event", "daily", "Leki")  # a repeat with a clock time is an event
     assert d["due"] == "2026-11-27T07:00:00Z"  # already past 8:00 today: tomorrow
+    assert d["action"] == "calendar.create_event" and d["input"]["repeat"] == "daily" and d["input"]["tz"] == "Europe/Warsaw"
+    assert d["input"]["start"] == "2026-11-27T07:00:00Z" and "due" not in d["input"]
     assert run("codziennie wyrzucić śmieci")["due"] == "2026-11-25T23:00:00Z"  # from today, all day
     assert run("w dni robocze raport")["repeat"] == "weekdays"
     assert run("co miesiąc 1 czynsz")["repeat"] == "monthly"
     assert run("jutro 9 dentysta")["repeat"] is None
+
+
+def test_repeating_sentences_with_and_without_a_clock_time():
+    ev = run("co tydzień w środę o 18 siłownia")
+    assert (ev["kind"], ev["repeat"], ev["title"], ev["all_day"]) == ("event", "weekly", "Siłownia", False)
+    assert ev["input"]["repeat"] == "weekly" and ev["input"]["tz"] == "Europe/Warsaw" and ev["input"]["start"] == "2026-12-02T17:00:00Z"
+    wd = run("w dni robocze o 9:30 standup")
+    assert (wd["kind"], wd["repeat"]) == ("event", "weekdays")
+    for text in ("co tydzień w piątek zapłacić za prąd", "codziennie wyrzucić śmieci", "co miesiąc 1 czynsz"):
+        assert run(text)["kind"] == "task", text  # no clock time: a repeat stays a task
+    # a single event never carries a rule
+    assert "repeat" not in run("jutro 9 dentysta")["input"]
+    # without a calendar loaded a timed repeat falls back to a task (which can repeat too)
+    from kinds import KINDS
+    no_calendar = {k: v for k, v in KINDS.items() if k != "event"}
+    from app.capture import parse as raw_parse
+    t = raw_parse("codziennie o 8 leki", WAW, NOW, None, no_calendar)
+    assert (t["kind"], t["repeat"]) == ("task", "daily")
 
 
 def test_hash_words_become_tags_and_leave_the_title():

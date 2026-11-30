@@ -134,8 +134,19 @@ która może się cicho zepsuć, dostaje test diagnostyczny.
   nigdy dwa razy na dzień; zapis ustawień po godzinie briefu = pierwszy jutro). Składany **bez AI** z akcji tylko-do-odczytu innych
   modułów, które deklarują sekcję w manifeście (`brief`: akcja, argumenty, kolejność; `ctx.call`, uprawnienie `hub.call`), wysyłany z zadania w tle `brief.send` (nie z pętli przypomnień — pogoda może raz
   sięgnąć do sieci). W push poczta to tylko liczba (ekran blokady); nadawcy/tematy tylko na stronie. Nowa sekcja = `brief` w manifeście modułu + piszący po id sekcji w `BUILDERS`.
+  Te same deklaracje składa jeden endpoint `GET /api/m/brief/today?only=…` (surowy wynik akcji albo błąd per sekcja; moduł, który nie działa, nie ma sekcji):
+  z niego biorą dane ekran „Dziś” (`frontend/src/Today.tsx`) i kafelek „Dzisiaj” (`modules/brief/frontend/today.tsx`), więc frontend nie woła akcji po nazwach
+  (rysuje sekcje po id: tasks, calendar, weather, mail, shopping; odhaczenie, „Cofnij” i „Na jutro” zadań to dalej trasy modułu zadań).
 - **Wyszukiwanie** (Ctrl+K): hak `@module.search` (wpisany w `items[].capabilities`; nie dla AI), `GET /api/hub/search`, filtr
   `text_match` z `app.sdk`; wynik ma `href` `#/<moduł>?id=N`, strona czyta go `useHashParam` i woła `clearHashParams` (`@jarvis/sdk`).
+- **Wydarzenia cykliczne w Jarvisie** (`core/app/recurrence.py`, `modules/calendar/backend/series.py`): reguła (`repeat`: daily, weekdays, weekly,
+  monthly, yearly + `repeat_tz`) zapisana raz w `calendar_events`, wystąpienia liczone przy odczycie na zegarze ściennym strefy serii (godzina stała
+  przez zmianę czasu, miesięczne z 31. wraca po krótkim miesiącu). Wszystko, co czyta wydarzenia (lista, agenda, widgety, szukanie, powiązania,
+  przypomnienia, kanał iCal, asystent, brief), bierze wystąpienia z `series.py` (`Occ`). Wystąpienie nie ma własnego id: to `id` serii + `occurrence`
+  (ISO UTC). Edycja i usunięcie: `scope=this` (wyjątek w `exdates`, edytowane wystąpienie staje się osobnym wydarzeniem) albo `scope=series`
+  (przesuwa całą serię na zegarze ściennym razem z wyjątkami). Seria zostaje w Jarvisie (nie jest wysyłana do CalDAV, nie można jej ustawić
+  wydarzeniu z zewnętrznego kalendarza); kanał iCal rozwija ją na pojedyncze wydarzenia (bez RRULE). „Dodaj zdaniem”: powtarzanie z godziną = wydarzenie.
+  Koniec serii (`until`) i trzy zakresy edycji (to / to i następne / cała) nie są zrobione. **Nieweryfikowane na żywo** (telefon, Google przez iCal).
 - **Kalendarze zewnętrzne** (`modules/calendar/backend/caldav.py`, `sync.py`): CalDAV w obie strony (odkrywanie principal →
   calendar-home-set, REPORT z zakresem −30/+366 dni, PUT z `If-Match`/`If-None-Match: *`, DELETE z `If-Match`; konflikt = wygrywa
   serwer) i adres iCal tylko do odczytu (Google: tajny adres; Google CalDAV wymaga OAuth — nie obsługujemy). Hasło i URL szyfrowane
@@ -231,7 +242,7 @@ streszczenia AI), alarmy, poczta (IMAP, tylko odczyt, zgoda na AI), zakupy (EMMA
 narzędzia, zapis po potwierdzeniu), konsola SSH (2FA, TOFU, xterm.js), Diagnostyka, subskrypcja iCal, błędy przeglądarki w logach,
 automatyczne kopie zapasowe (+ lustro, pobranie ze świeżym 2FA, `make restore`), przypomnienie o 2FA na pulpicie, CI na GitHubie (pytest,
 build, E2E), zadania z terminami, poranny brief (push), wyszukiwanie we wszystkim (Ctrl+K), kalendarze zewnętrzne (CalDAV w obie
-strony, iCal/Google do odczytu). ekran „Dziś”, szybkie dodawanie zdaniem (parser PL `core/app/capture.py`, skróty PWA i udostępnianie), powiadomienia z przyciskami (Zrobione/Drzemka), zadania cykliczne, asystent dodający wpisy z rozmowy, AI jako zapasowy parser zdań. ~522 testy backendu. Ostatnia migracja: `0017_mail_ids_never_reused`.
+strony, iCal/Google do odczytu). ekran „Dziś”, szybkie dodawanie zdaniem (parser PL `core/app/capture.py`, skróty PWA i udostępnianie), powiadomienia z przyciskami (Zrobione/Drzemka), zadania cykliczne, asystent dodający wpisy z rozmowy, AI jako zapasowy parser zdań. ~522 testy backendu. Ostatnia migracja: `0018_calendar_event_series`.
 
 Ostatnia sesja (scalona do `main`): **pełna integracja modułów przez manifest** (`items`, `accepts`, `capture`,
 `assistant`, `ai`, `brief`, `nav`, rejestr `/api/hub/registry`, jedna ścieżka usuwania i jedna bramka AI, zdarzenia z tras REST, trwałe id maili, alarmy i newsy w powiązaniach);

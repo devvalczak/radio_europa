@@ -46,7 +46,7 @@ def _ref(ref: str) -> tuple[str, int]:
 
 @module.action("list_tags")
 def list_tags(ctx: Ctx):
-    return links.all_tags(ctx.db)
+    return links.all_tags(ctx.db, _hidden_from_assistant(ctx))  # a tag only on hidden items is not even named
 
 
 @module.action("find_by_tag", input=TagIn)

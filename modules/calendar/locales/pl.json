@@ -111,5 +111,19 @@
   "undo": "Cofnij",
   "markDone": "Oznacz jako zrobione: {title}",
   "taskFailed": "Nie udało się odhaczyć zadania.",
-  "tasksCount": "zadań: {n}"
+  "tasksCount": "zadań: {n}",
+  "repeat": "Powtarzaj",
+  "repeatNone": "Nie powtarza się",
+  "repeatNote": "Przy zapisie zapytam, czy zmiana dotyczy całej serii, czy tylko tego wydarzenia.",
+  "repeatLocalOnly": "Wydarzenia powtarzające się zostają w Jarvisie i nie trafiają do zewnętrznego kalendarza.",
+  "scopeSaveTitle": "Zmienić całą serię czy tylko to wydarzenie?",
+  "scopeDeleteTitle": "Usunąć całą serię czy tylko to wydarzenie?",
+  "scopeThis": "Tylko to wydarzenie",
+  "scopeSeries": "Cała seria",
+  "scopeHint": "To wydarzenie powtarza się. Wybierz, czego dotyczy zmiana.",
+  "repeatLabel.daily": "codziennie",
+  "repeatLabel.weekdays": "w dni robocze",
+  "repeatLabel.weekly": "co tydzień",
+  "repeatLabel.monthly": "co miesiąc",
+  "repeatLabel.yearly": "co rok"
 }

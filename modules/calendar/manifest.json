@@ -2,7 +2,7 @@
   "contract": 1,
   "id": "calendar",
   "name": "Kalendarz",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Wydarzenia i przypomnienia z powiadomieniami push; synchronizacja z CalDAV (iCloud, Nextcloud, Fastmail…) i import iCal (np. Google).",
   "permissions": [
     "push.send"
@@ -48,20 +48,20 @@
   "actions": [
     {
       "name": "create_event",
-      "description": "Dodaje wydarzenie do kalendarza (start z strefą czasową, opcjonalnie koniec i przypomnienie)."
+      "description": "Dodaje wydarzenie do kalendarza (start z strefą czasową, opcjonalnie koniec i przypomnienie). Powtarzające się (codziennie, w dni robocze, co tydzień, co miesiąc, co rok): pole repeat; wtedy tz (strefa użytkownika) jest wymagane."
     },
     {
       "name": "update_event",
-      "description": "Zmienia istniejące wydarzenie (id z list_events): tylko podane pola — tytuł, opis, początek (start ze strefą), koniec, all_day, remind_minutes. Przesunięcie początku zachowuje długość wydarzenia. Nie działa na wydarzenia tylko do odczytu."
+      "description": "Zmienia istniejące wydarzenie (id z list_events): tylko podane pola (tytuł, opis, start, koniec, all_day, remind_minutes, repeat); przesunięcie startu zachowuje długość. Seria: z occurrence i scope=this tylko to wystąpienie, inaczej cała seria. Nie działa na wydarzenia tylko do odczytu."
     },
     {
       "name": "delete_event",
-      "description": "Usuwa wydarzenie o podanym id (id z list_events); w kalendarzu zewnętrznym zniknie też tam. Nieodwracalne.",
+      "description": "Usuwa wydarzenie o podanym id (id z list_events); w kalendarzu zewnętrznym zniknie też tam. Dla wydarzenia powtarzającego się: z occurrence i scope=this usuwa tylko to wystąpienie, inaczej całą serię. Nieodwracalne.",
       "confirm": true
     },
     {
       "name": "list_events",
-      "description": "Zwraca wydarzenia z najbliższych N dni.",
+      "description": "Zwraca wydarzenia z najbliższych N dni; wydarzenie powtarzające się występuje raz na każde wystąpienie (pola occurrence i repeat).",
       "readonly": true
     }
   ],
@@ -96,7 +96,9 @@
       "title": "title",
       "due": "start",
       "all_day": "all_day",
-      "end": "end"
+      "end": "end",
+      "repeat": "repeat",
+      "tz": "tz"
     },
     "requires": [
       "due"
@@ -156,7 +158,7 @@
     }
   ],
   "assistant": {
-    "hint": "Wydarzenie w kalendarzu (calendar__create_event) to spotkanie lub rzecz o konkretnej dacie i godzinie; kalendarz nie ma powtarzania. Usuwanie wydarzeń (calendar__delete_event) tylko na wyraźną prośbę."
+    "hint": "Wydarzenie w kalendarzu (calendar__create_event) to spotkanie lub rzecz o konkretnej dacie i godzinie; może się powtarzać (pole repeat: daily, weekdays, weekly, monthly, yearly), wtedy zawsze podaj też tz. Zmiana lub usunięcie jednego wystąpienia serii: id i occurrence z calendar__list_events oraz scope=this; bez scope zmienia się cała seria. Usuwanie wydarzeń (calendar__delete_event) tylko na wyraźną prośbę."
   },
   "nav": {
     "tabbar_default": true,

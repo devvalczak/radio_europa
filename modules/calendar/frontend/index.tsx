@@ -13,13 +13,18 @@ interface CalEvent {
   remind_minutes: number | null;
   source: { id: number; label: string } | null;
   read_only: boolean;
-  recurring: boolean;
+  recurring: boolean; // an instance of an external repeating event (read-only)
+  repeat: string | null; // a series made here: daily | weekdays | weekly | monthly | yearly
+  occurrence: string | null; // which time of the series this entry is (ISO UTC)
 }
 
 const t = createT(pl);
 const api = moduleApi("calendar");
 const DOW = t("dow").split(",");
 const REMINDERS: (number | null)[] = [null, 0, 10, 30, 60, 1440];
+const REPEATS = ["daily", "weekdays", "weekly", "monthly", "yearly"];
+const browserTz = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+type Scope = "this" | "series";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const dayKey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -39,7 +44,7 @@ interface AgendaTask { ref: string; title: string; start: string; all_day: boole
 const emptyDraft = (day: Date) => {
   const start = new Date(day);
   start.setHours(9, 0, 0, 0);
-  return { id: 0, title: "", description: "", start: toLocalInput(start), end: "", all_day: false, remind: "", source: "", readOnly: false };
+  return { id: 0, title: "", description: "", start: toLocalInput(start), end: "", all_day: false, remind: "", source: "", readOnly: false, repeat: "", occurrence: "" };
 };
 
 function Page() {
@@ -51,6 +56,13 @@ function Page() {
   const [tasks, setTasks] = useState<AgendaTask[]>([]);
   const [draft, setDraft] = useState<ReturnType<typeof emptyDraft> | null>(null);
   const [error, setError] = useState("");
+  // a repeating event asks what a change or a deletion applies to: only this time, or the whole series
+  const [ask, setAsk] = useState<null | { verb: "save" | "delete"; resolve: (s: Scope | null) => void }>(null);
+  const askScope = (verb: "save" | "delete") => new Promise<Scope | null>((resolve) => setAsk({ verb, resolve }));
+  const answer = (s: Scope | null) => {
+    ask?.resolve(s);
+    setAsk(null);
+  };
 
   const grid = monthGrid(anchor);
 
@@ -109,6 +121,8 @@ function Page() {
       remind: e.remind_minutes === null ? "" : String(e.remind_minutes),
       source: e.source?.label ?? "",
       readOnly: e.read_only,
+      repeat: e.repeat ?? "",
+      occurrence: e.occurrence ?? "",
     });
 
   // deep link from search: #/calendar?id=5 -> show its month and day, open it
@@ -136,9 +150,15 @@ function Page() {
       end: draft.end ? new Date(draft.end).toISOString() : null,
       all_day: draft.all_day,
       remind_minutes: draft.remind === "" ? null : Number(draft.remind),
+      repeat: draft.repeat || null,
+      tz: draft.repeat ? browserTz() : null,
     };
     try {
-      if (draft.id) await api.put(`/${draft.id}`, body);
+      if (draft.id && draft.occurrence) {
+        const scope = await askScope("save"); // a series: this time only, or all of it
+        if (!scope) return;
+        await api.put(`/${draft.id}`, body, { occurrence: draft.occurrence, scope });
+      } else if (draft.id) await api.put(`/${draft.id}`, body);
       else await api.post("", body);
       setDraft(null);
       setError("");
@@ -150,9 +170,15 @@ function Page() {
   }
 
   async function remove() {
-    if (!draft?.id || !(await confirmDialog(draft.source ? t("confirmDeleteSynced", { source: draft.source }) : t("confirmDelete")))) return;
+    if (!draft?.id) return;
+    let scope: Scope | null = null;
+    if (draft.occurrence) {
+      scope = await askScope("delete");
+      if (!scope) return;
+    } else if (!(await confirmDialog(draft.source ? t("confirmDeleteSynced", { source: draft.source }) : t("confirmDelete")))) return;
     try {
-      await api.del(`/${draft.id}`);
+      if (scope) await api.del(`/${draft.id}`, { occurrence: draft.occurrence, scope });
+      else await api.del(`/${draft.id}`);
       setDraft(null);
       notifyChanged("calendar");
       load();
@@ -199,10 +225,11 @@ function Page() {
           </Row>
           {dayEvents.length === 0 && dayTasks.length === 0 && <Muted>{t("none")}</Muted>}
           {dayEvents.map((e) => (
-            <Button key={e.id} className="item" onClick={() => edit(e)}>
+            <Button key={`${e.id}-${e.start}`} className="item" onClick={() => edit(e)}>
               <b>{e.title}</b>
               <span className="muted">
                 {e.all_day ? t("allDay") : fmtTime(e.start)}
+                {e.repeat ? ` · ${t(`repeatLabel.${e.repeat}`)}` : ""}
                 {e.remind_minutes !== null ? ` · ${t("withReminder")}` : ""}
                 {e.source ? ` · ${e.source.label}` : ""}
               </span>
@@ -244,7 +271,16 @@ function Page() {
                 {REMINDERS.map((v) => <option key={v ?? "none"} value={v === null ? "" : String(v)}>{t(`remind.${v ?? "none"}`)}</option>)}
               </select>
             </Field>
+            {!draft.readOnly && !draft.source && (
+              <Field label={t("repeat")}>
+                <select value={draft.repeat} onChange={(e) => setDraft({ ...draft, repeat: e.target.value })}>
+                  <option value="">{t("repeatNone")}</option>
+                  {REPEATS.map((v) => <option key={v} value={v}>{t(`repeatLabel.${v}`)}</option>)}
+                </select>
+              </Field>
+            )}
           </Row>
+          {draft.repeat && <small className="muted">{draft.occurrence ? t("repeatNote") : t("repeatLocalOnly")}</small>}
           <label style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
             <input type="checkbox" checked={draft.all_day} onChange={(e) => setDraft({ ...draft, all_day: e.target.checked })} /> {t("allDayCheck")}
           </label>
@@ -258,6 +294,14 @@ function Page() {
           </Row>
         </Card>
       )}
+      <Dialog open={!!ask} onClose={() => answer(null)} title={ask?.verb === "delete" ? t("scopeDeleteTitle") : t("scopeSaveTitle")}
+        actions={<>
+          <Button variant={ask?.verb === "delete" ? "danger" : "primary"} onClick={() => answer("series")}>{t("scopeSeries")}</Button>
+          <Button onClick={() => answer("this")}>{t("scopeThis")}</Button>
+          <Button onClick={() => answer(null)}>{t("cancel")}</Button>
+        </>}>
+        <p>{t("scopeHint")}</p>
+      </Dialog>
       <ErrorText>{error}</ErrorText>
       {/* sync setup is rare: collapsed by default so the page stays about the days */}
       {showSync ? (
