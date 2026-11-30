@@ -2,7 +2,7 @@
   "contract": 1,
   "id": "mail",
   "name": "Poczta",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Podgląd skrzynek e-mail przez IMAP (tylko odczyt), licznik nieprzeczytanych, powiadomienia push i streszczenia AI.",
   "permissions": [
     "push.send",
@@ -55,7 +55,7 @@
     },
     {
       "name": "get_message",
-      "description": "Pobiera pełną treść jednej wiadomości jako zwykły tekst (po id skrzynki i uid z listy). Nie oznacza wiadomości jako przeczytanej.",
+      "description": "Pobiera pełną treść jednej wiadomości jako zwykły tekst — po id wiadomości z listy (albo po id skrzynki i uid). Nie oznacza wiadomości jako przeczytanej.",
       "readonly": true
     },
     {

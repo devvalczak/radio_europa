@@ -33,7 +33,9 @@ class MailMessage(Base):
     """Metadata and a short plain-text snippet only; full bodies are fetched live and never stored."""
 
     __tablename__ = "mail_messages"
-    __table_args__ = (UniqueConstraint("account_id", "uid"),)
+    # AUTOINCREMENT: ids are never reused after a resync wipes the cache, so a link `mail:N` can never end up pointing
+    # at a different message (SQLite would otherwise hand out max(id)+1, i.e. 1 again after deleting everything).
+    __table_args__ = (UniqueConstraint("account_id", "uid"), {"sqlite_autoincrement": True})
 
     id: Mapped[int] = mapped_column(primary_key=True)
     account_id: Mapped[int] = mapped_column(ForeignKey("mail_accounts.id", ondelete="CASCADE"), index=True)
