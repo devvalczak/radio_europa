@@ -252,6 +252,98 @@
         }
       }
     },
+    "items": {
+      "type": "array",
+      "maxItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "type",
+          "label",
+          "href"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,31}$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "href": {
+            "type": "string",
+            "pattern": "^#/[a-z][a-z0-9_]{1,31}\\?id=\\{id\\}$"
+          },
+          "capabilities": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "enum": [
+                "search",
+                "resolve",
+                "agenda",
+                "reminders"
+              ]
+            }
+          },
+          "open": {
+            "enum": [
+              "edit",
+              "highlight"
+            ]
+          },
+          "actions": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "create": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,47}$"
+              },
+              "update": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,47}$"
+              },
+              "delete": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,47}$"
+              },
+              "complete": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,47}$"
+              },
+              "id_field": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,47}$"
+              }
+            }
+          },
+          "autofill": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "assistant": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "gated": {
+          "type": "boolean"
+        },
+        "hint": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "gate_notice": {
+          "type": "string",
+          "maxLength": 300
+        }
+      }
+    },
     "public": {
       "type": "object",
       "required": [

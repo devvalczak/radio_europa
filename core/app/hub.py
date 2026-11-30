@@ -40,7 +40,14 @@ class ActionDef:
         return f"{self.module}.{self.name}"
 
 
+# manifest `items[].capabilities` -> the Module attribute that holds the hook
+HOOK_CAPABILITIES = {"search": "search_hook", "resolve": "resolve_hook", "agenda": "agenda_hook", "reminders": "reminder_hook"}
+
+
 class Hub:
+    # False: undeclared hooks only log a warning (migration period). True: the loader rejects such a module.
+    strict_integration = False
+
     def __init__(self) -> None:
         self.reset()
 
@@ -102,6 +109,41 @@ class Hub:
         perms = manifest.get("permissions", [])
         if module.reminder_hook and "push.send" not in perms:
             raise ValueError("reminders need the 'push.send' permission")
+        self._check_integration(manifest, module, actions)
+
+    def _check_integration(self, manifest: dict, module: Module, actions: dict[str, dict]) -> None:
+        """`items` / `assistant` of the manifest against the hooks and actions in code (same rule as actions/widgets:
+        what is declared must exist and what exists must be declared). While `strict_integration` is off, hooks
+        without a declaration only produce a warning in the log, so modules can be migrated one by one."""
+        mid = manifest["id"]
+        items = manifest.get("items", [])
+        in_code = {cap for cap, attr in HOOK_CAPABILITIES.items() if getattr(module, attr)}
+        if items:
+            declared = set(items[0].get("capabilities", []))
+            if declared != in_code:
+                raise ValueError(f"item capabilities differ: manifest={sorted(declared)} code={sorted(in_code)}")
+            acts = items[0].get("actions", {})
+            for role, name in acts.items():
+                if role == "id_field":
+                    continue
+                if name not in actions:
+                    raise ValueError(f"item action '{role}': unknown action '{name}'")
+                model = module.actions[name][1]
+                if model is None or acts["id_field"] not in model.model_fields:
+                    raise ValueError(f"item action '{role}': input of '{name}' has no field '{acts['id_field']}'")
+        elif in_code:
+            msg = f"hooks {sorted(in_code)} are not declared in manifest `items`"
+            if self.strict_integration:
+                raise ValueError(msg)
+            log.warning("module %s: %s", mid, msg)
+        gated = bool(manifest.get("assistant", {}).get("gated"))
+        if gated and module.assistant_gate is None:
+            raise ValueError("assistant.gated needs @module.assistant_access in code")
+        if module.assistant_gate is not None and not gated:
+            msg = "@module.assistant_access is not declared (assistant.gated)"
+            if self.strict_integration:
+                raise ValueError(msg)
+            log.warning("module %s: %s", mid, msg)
 
     def register(self, manifest: dict, module: Module) -> None:
         self.check(manifest, module)

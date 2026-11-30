@@ -1,0 +1,133 @@
+"""Manifest `items` / `assistant`: the loader keeps them in line with the code, the registry reads them."""
+
+import logging
+
+import pytest
+from pydantic import BaseModel
+
+from app import registry
+from app.contract import ManifestError, validate_manifest
+from app.hub import Hub
+from app.sdk import Module
+
+BASE = {"contract": 1, "id": "demo", "name": "Demo", "version": "1.0.0"}
+ITEM = {"type": "thing", "label": "Rzecz", "href": "#/demo?id={id}"}
+
+
+class IdIn(BaseModel):
+    id: int
+
+
+def make(manifest_extra=None, hooks=(), actions=(), gate=False, strict=False):
+    """A Hub with one module `demo`; `hooks` names the Module hooks to set in code."""
+    module = Module()
+    for name in hooks:
+        {
+            "search": lambda: module.search(lambda ctx, q, limit: []),
+            "resolve": lambda: module.resolve(lambda ctx, ids: {}),
+            "agenda": lambda: module.agenda(lambda ctx, start, end, tz: []),
+            "reminders": lambda: module.reminders(lambda db, now: []),
+        }[name]()
+    for name in actions:
+        module.action(name, input=IdIn)(lambda ctx, data: {})
+    if gate:
+        module.assistant_access(lambda ctx: True)
+    manifest = {**BASE, "permissions": ["push.send"], **(manifest_extra or {})}
+    manifest["actions"] = manifest.get("actions") or [{"name": a, "description": "x"} for a in actions]
+    hub = Hub()
+    hub.strict_integration = strict
+    hub.register(validate_manifest(manifest, "demo"), module)
+    hub.modules.append({"id": "demo", "name": "Demo", "status": "ok"})
+    return hub
+
+
+# --- schema ---------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("item", [
+    {**ITEM, "href": "#/other?id={id}"},  # must open this module's page
+    {**ITEM, "href": "#/demo"},  # needs ?id={id}
+    {**ITEM, "capabilities": ["search", "teleport"]},
+    {**ITEM, "open": "sideways"},
+    {**ITEM, "actions": {"update": "upd"}},  # a role without id_field
+    {**ITEM, "surprise": 1},
+    {"type": "thing", "label": "Rzecz"},  # href is required
+])
+def test_bad_items_are_rejected(item):
+    with pytest.raises(ManifestError):
+        validate_manifest({**BASE, "items": [item]}, "demo")
+
+
+def test_only_one_item_type_per_module_for_now():
+    with pytest.raises(ManifestError):  # refs are "<module>:<id>" without a type
+        validate_manifest({**BASE, "items": [ITEM, {**ITEM, "type": "other"}]}, "demo")
+
+
+def test_good_item_is_valid():
+    m = validate_manifest({**BASE, "items": [{**ITEM, "capabilities": ["search", "resolve"], "open": "highlight"}]}, "demo")
+    assert m["items"][0]["type"] == "thing"
+
+
+# --- loader: manifest and code must agree -------------------------------------------------------------------------
+def test_capabilities_must_match_hooks():
+    make({"items": [{**ITEM, "capabilities": ["search", "resolve"]}]}, hooks=["search", "resolve"])
+    with pytest.raises(ValueError, match="capabilities differ"):  # declared but missing in code
+        make({"items": [{**ITEM, "capabilities": ["search", "agenda"]}]}, hooks=["search"])
+    with pytest.raises(ValueError, match="capabilities differ"):  # in code but not declared
+        make({"items": [{**ITEM, "capabilities": ["search"]}]}, hooks=["search", "resolve"])
+
+
+def test_undeclared_hooks_warn_then_fail_when_strict(caplog):
+    with caplog.at_level(logging.WARNING, logger="jarvis.hub"):
+        make(hooks=["search"])
+    assert any("not declared" in r.message for r in caplog.records)
+    with pytest.raises(ValueError, match="not declared"):
+        make(hooks=["search"], strict=True)
+
+
+def test_item_actions_must_exist_and_take_the_id():
+    ok = {**ITEM, "actions": {"update": "upd", "id_field": "id"}}
+    make({"items": [ok]}, actions=["upd"])
+    with pytest.raises(ValueError, match="unknown action"):
+        make({"items": [{**ITEM, "actions": {"delete": "nope", "id_field": "id"}}]}, actions=["upd"])
+    with pytest.raises(ValueError, match="no field"):
+        make({"items": [{**ITEM, "actions": {"update": "upd", "id_field": "key"}}]}, actions=["upd"])
+
+
+def test_assistant_gate_must_be_declared_both_ways():
+    make({"assistant": {"gated": True}}, gate=True)
+    with pytest.raises(ValueError, match="needs @module.assistant_access"):
+        make({"assistant": {"gated": True}})
+    with pytest.raises(ValueError, match="not declared"):
+        make(gate=True, strict=True)
+
+
+# --- registry ---------------------------------------------------------------------------------------------------------
+def test_registry_reads_the_manifest():
+    hub = make({"items": [{**ITEM, "capabilities": ["resolve"], "open": "highlight", "autofill": True}]}, hooks=["resolve"])
+    (item,) = registry.items(hub)
+    assert item["module"] == "demo" and item["label"] == "Rzecz" and item["module_name"] == "Demo"
+    assert item["linkable"] and item["open"] == "highlight" and item["autofill"]
+
+
+def test_registry_skips_modules_that_failed_and_items_without_resolve():
+    hub = make({"items": [{**ITEM, "capabilities": ["search"]}]}, hooks=["search"])
+    assert registry.items(hub)[0]["linkable"] is False  # no resolve: cannot be linked or tagged
+    hub.modules[0]["status"] = "error"
+    assert registry.items(hub) == []
+
+
+def test_ref_from_href_follows_the_declaration():
+    hub = make({"items": [{**ITEM, "capabilities": ["search"]}]}, hooks=["search"])
+    assert registry.ref_from_href(hub, "demo", "#/demo?id=7") == "demo:7"
+    assert registry.ref_from_href(hub, "demo", "#/demo?id=x") is None
+    assert registry.ref_from_href(hub, "demo", "https://example.com") is None
+    assert registry.ref_from_href(hub, "other", "#/other?id=1") is None  # no declaration, no ref
+
+
+def test_registry_endpoint_needs_login(client):
+    assert client.get("/api/hub/registry").status_code in (401, 403)
+
+
+def test_registry_endpoint_lists_items(authed):
+    r = authed.get("/api/hub/registry")
+    assert r.status_code == 200
+    assert isinstance(r.json()["items"], list)

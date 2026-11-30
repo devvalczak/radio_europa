@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import ai, capture, capture_ai, links
+from . import ai, capture, capture_ai, links, registry
 from .auth import require_user
 from .config import settings
 from .db import get_db
@@ -191,6 +191,12 @@ def build_router(hub: Hub) -> APIRouter:
             raise HTTPException(422, "AI nie zwróciło czytelnej odpowiedzi. Spróbuj przeformułować zdanie.") from None
         return {**out, "ai": True}
 
+    @router.get("/hub/registry")
+    def registry_api():
+        """What the loaded modules provide (item types, labels, deep links, capabilities), read from their manifests.
+        The UI uses it instead of per-module lists."""
+        return registry.build(hub)
+
     @router.get("/hub/search")
     def search(q: str = Query("", max_length=200), limit: int = Query(5, ge=1, le=20), db: Session = Depends(get_db)):
         """Global search (Ctrl+K palette): each module's @module.search hook, grouped by module in menu order.
@@ -209,9 +215,11 @@ def build_router(hub: Hub) -> APIRouter:
                 search_log.exception("search hook of %s failed", mid)
                 db.rollback()
                 continue
-            for it in items:  # modules that open items by "#/<module>?id=N" get a ref for free (the item picker needs it)
-                if it.ref is None and it.href and (mt := re.fullmatch(rf"#/{mid}\?id=(\d+)", it.href)):
-                    it.ref = f"{mid}:{mt.group(1)}"
+            for it in items:  # modules that open items by their declared deep link get a ref for free (the item picker needs it)
+                if it.ref is None:
+                    it.ref = registry.ref_from_href(hub, mid, it.href)
+                    if it.ref is None and it.href and (mt := re.fullmatch(rf"#/{mid}\?id=(\d+)", it.href)):
+                        it.ref = f"{mid}:{mt.group(1)}"  # until every module declares `items`
             if items:
                 out.append({"module": mid, "module_name": names[mid],
                             "items": [i.model_dump(exclude_none=True) for i in items[:limit]]})
