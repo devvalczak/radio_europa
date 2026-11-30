@@ -187,20 +187,28 @@ class Hub:
             self.diagnostics.append((mid, did, title, slow, fn))
 
     # --- assistant --------------------------------------------------------------------
-    def assistant_actions(self, db: Session) -> list[ActionDef]:
-        """Actions the AI assistant may use right now: manifest `assistant` not false, module loaded, and the module's
-        gate (e.g. mail: user consent) open. A gate that fails closes its module."""
-        open_modules = set()
+    def assistant_hidden(self, db: Session) -> set[str]:
+        """Loaded modules the AI must not see right now: their gate (manifest `assistant.gated`, e.g. mail: user
+        consent) is closed. A gate that fails closes its module. The one place that decides; the assistant's tools and
+        prompt, and the links module (tags, backlinks) all ask here."""
+        hidden = set()
         for m in self.modules:
-            if m["status"] != "ok":
-                continue
             gate = self.assistant_gates.get(m["id"])
+            if m["status"] != "ok" or gate is None:
+                continue
             try:
-                if gate is None or gate(Ctx(db, m["id"], self)):
-                    open_modules.add(m["id"])
+                if not gate(Ctx(db, m["id"], self)):
+                    hidden.add(m["id"])
             except Exception:  # noqa: BLE001
                 log.exception("assistant gate of %s failed", m["id"])
-        return [a for a in self.actions.values() if a.assistant and a.module in open_modules]
+                hidden.add(m["id"])
+        return hidden
+
+    def assistant_actions(self, db: Session) -> list[ActionDef]:
+        """Actions the AI assistant may use right now: manifest `assistant` not false, module loaded, gate open."""
+        hidden = self.assistant_hidden(db)
+        ok = {m["id"] for m in self.modules if m["status"] == "ok"}
+        return [a for a in self.actions.values() if a.assistant and a.module in ok and a.module not in hidden]
 
     # --- widgets --------------------------------------------------------------------
     def widget_spec(self, module: str, widget: str) -> dict | None:

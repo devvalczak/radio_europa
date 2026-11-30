@@ -34,14 +34,7 @@ def _hidden_from_assistant(ctx: Ctx) -> set[str]:
     """Modules the assistant must not see right now (gate closed). For the user's own calls nothing is hidden."""
     if ctx.actor != "module:assistant":
         return set()
-    hidden = set()
-    for mid, gate in ctx.hub.assistant_gates.items():
-        try:
-            if not gate(Ctx(ctx.db, mid, ctx.hub)):
-                hidden.add(mid)
-        except Exception:
-            hidden.add(mid)  # a failing gate closes its module
-    return hidden
+    return ctx.hub.assistant_hidden(ctx.db)
 
 
 def _ref(ref: str) -> tuple[str, int]:

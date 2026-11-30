@@ -8,7 +8,7 @@
   "off": "Asystent potrzebuje skonfigurowanego dostawcy AI (JARVIS_AI_* w .env, np. Gemini).",
   "offLink": "Sprawdź w Diagnostyce →",
   "intro": "Zapytaj o swoje dane albo poproś o zmianę. Mam dostęp do: {modules}.",
-  "noMail": "Poczta jest wyłączona dla AI — możesz to zmienić w module Poczta.",
+  "gated": "Moduł „{name}” jest wyłączony dla AI — możesz to zmienić w jego ustawieniach.",
   "s1": "Co mam w kalendarzu w tym tygodniu?",
   "s2": "Dodaj mleko i chleb do listy zakupów",
   "s3": "Zanotuj: zadzwonić do mamy w niedzielę",

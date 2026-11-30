@@ -23,7 +23,8 @@ def _state(db: Session) -> dict:
 
     ctx = _ctx(db)
     names = sorted({hub.manifests[a.module]["name"] for a in hub.assistant_actions(db) if a.module != "assistant"})
-    return {"ai": ai.describe("assistant", db), "modules": names, "mail": any(a.module == "mail" for a in hub.assistant_actions(db)),
+    gated = [{"id": m, "name": hub.manifests[m]["name"]} for m in sorted(hub.assistant_hidden(db))]  # closed for the AI
+    return {"ai": ai.describe("assistant", db), "modules": names, "gated": gated,
             "messages": service.view(ctx), "busy": False}
 
 

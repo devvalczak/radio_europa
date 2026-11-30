@@ -78,7 +78,8 @@
     }
   ],
   "assistant": {
-    "gated": true
+    "gated": true,
+    "gate_notice": "Poczta jest dla Ciebie niedostępna (użytkownik nie włączył zgody na AI w module Poczta) — jeśli pyta o maile, powiedz mu, gdzie to włączyć."
   },
   "tasks": [
     {

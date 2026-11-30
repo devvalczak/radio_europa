@@ -22,7 +22,7 @@ interface Msg {
 interface State {
   ai: { configured: boolean; provider: string | null; model: string | null };
   modules: string[];
-  mail: boolean;
+  gated: { id: string; name: string }[];
   messages: Msg[];
 }
 
@@ -195,7 +195,9 @@ function ChatPanel({ compact = false, ask }: { compact?: boolean; ask?: string |
         {state.messages.length === 0 && (
           <div className="chat-empty">
             <p className="muted">{t("intro", { modules: state.modules.join(", ") })}</p>
-            {!state.mail && <small className="muted block">{t("noMail")}</small>}
+            {state.gated.map((g) => (
+              <small key={g.id} className="muted block">{t("gated", { name: g.name })}</small>
+            ))}
             <div className="chat-suggest">
               {SUGGESTIONS.map((k) => (
                 <button key={k} className="bare chat-chip" onClick={() => send(t(k))}>{t(k)}</button>

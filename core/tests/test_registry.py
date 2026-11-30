@@ -174,3 +174,45 @@ def test_ssh_has_no_hub_surface():
     m = json.loads((Path(__file__).parents[2] / "modules" / "ssh" / "manifest.json").read_text(encoding="utf-8"))
     for key in ("actions", "accepts", "capture", "items", "quick", "brief"):
         assert not m.get(key), key
+
+
+# --- one gate for the AI ----------------------------------------------------------------------------------------------
+def test_assistant_hidden_is_the_single_decision(authed):
+    from app import db
+    from app.hub import hub
+
+    with db.SessionLocal() as s:
+        assert hub.assistant_hidden(s) == {"mail"}  # no consent yet
+        assert all(a.module != "mail" for a in hub.assistant_actions(s))
+    assert authed.put("/api/m/mail/settings", json={"allow_ai": True}).status_code == 200
+    with db.SessionLocal() as s:
+        assert hub.assistant_hidden(s) == set()
+        assert any(a.module == "mail" for a in hub.assistant_actions(s))
+
+
+def test_failing_gate_closes_its_module():
+    hub = make({"assistant": {"gated": True}}, gate=True)
+
+    def boom(ctx):
+        raise RuntimeError("nope")
+
+    hub.assistant_gates["demo"] = boom
+    from app import db
+
+    with db.SessionLocal() as s:
+        assert hub.assistant_hidden(s) == {"demo"}
+
+
+def test_assistant_state_and_prompt_come_from_the_manifest(authed):
+    state = authed.get("/api/m/assistant/chat").json()
+    assert state["gated"] == [{"id": "mail", "name": "Poczta"}]
+    from app import db
+    from app.hub import hub
+    from modules.assistant.backend import service
+
+    with db.SessionLocal() as s:
+        ctx = service.Ctx(s, "assistant", hub)
+        notices = service.gate_notices(ctx)
+        assert len(notices) == 1 and "Poczta jest dla Ciebie niedostępna" in notices[0]
+        assert "Poczta jest dla Ciebie niedostępna" in service.system_prompt(ctx, "UTC", ["Zadania"], notices)
+        assert "niedostępna" not in service.system_prompt(ctx, "UTC", ["Zadania"], [])
