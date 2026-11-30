@@ -216,3 +216,124 @@ def test_assistant_state_and_prompt_come_from_the_manifest(authed):
         assert len(notices) == 1 and "Poczta jest dla Ciebie niedostępna" in notices[0]
         assert "Poczta jest dla Ciebie niedostępna" in service.system_prompt(ctx, "UTC", ["Zadania"], notices)
         assert "niedostępna" not in service.system_prompt(ctx, "UTC", ["Zadania"], [])
+
+
+# --- accepts ("Utwórz z…") and capture ("Dodaj zdaniem") --------------------------------------------------------------
+class NoteIn(BaseModel):
+    content: str
+
+
+def make_with(manifest_extra, other=None):
+    """Module `demo` with action `add` (input NoteIn) and a quick form `new` with the field `content`."""
+    module = Module()
+    module.action("add", input=NoteIn)(lambda ctx, data: {})
+    manifest = {**BASE, "actions": [{"name": "add", "description": "x"}],
+                "quick": [{"id": "new", "title": "Nowa", "action": "add", "fields": [{"name": "content", "label": "Treść"}]}],
+                **manifest_extra}
+    hub = Hub()
+    for m in other or []:
+        hub.manifests[m["id"]] = m
+    hub.register(validate_manifest(manifest, "demo"), module)
+    return hub
+
+
+CAP = {"kind": "note", "title": "Notatka", "keywords": ["notatka"], "action": "add", "map": {"title": "content"}}
+ACC = {"id": "from_item", "from": ["item"], "title": "Notatka", "quick": "new", "map": {"body": "content"}}
+
+
+def test_good_accepts_and_capture_load():
+    hub = make_with({"capture": CAP, "accepts": [ACC]})
+    assert hub.manifests["demo"]["capture"]["kind"] == "note"
+
+
+@pytest.mark.parametrize("extra,message", [
+    ({"accepts": [{**ACC, "quick": "nope"}]}, "unknown quick"),
+    ({"accepts": [{**ACC, "map": {"body": "title"}}]}, "not fields of quick"),
+    ({"accepts": [ACC, ACC]}, "must be unique"),
+    ({"capture": {**CAP, "action": "nope"}}, "unknown action"),
+    ({"capture": {**CAP, "map": {"title": "missing"}}}, "not in the action input"),
+    ({"capture": {**CAP, "map": {"quantity": "content", "title": "content"}, "requires": ["due"]}}, "map` has no due"),
+])
+def test_accepts_and_capture_must_match_the_code(extra, message):
+    with pytest.raises(ValueError, match=message):
+        make_with(extra)
+
+
+def test_capture_must_fill_the_required_fields_of_its_action():
+    class Two(BaseModel):
+        content: str
+        author: str  # required and not mapped
+
+    module = Module()
+    module.action("add", input=Two)(lambda ctx, data: {})
+    manifest = {**BASE, "actions": [{"name": "add", "description": "x"}], "capture": CAP}
+    with pytest.raises(ValueError, match="required fields"):
+        Hub().register(validate_manifest(manifest, "demo"), module)
+
+
+def test_capture_cannot_use_an_action_that_needs_confirmation():
+    module = Module()
+    module.action("add", input=NoteIn)(lambda ctx, data: {})
+    manifest = {**BASE, "actions": [{"name": "add", "description": "x", "confirm": True}], "capture": CAP}
+    with pytest.raises(ValueError, match="needs confirmation"):
+        Hub().register(validate_manifest(manifest, "demo"), module)
+
+
+def test_capture_kind_and_keywords_belong_to_one_module():
+    taken = {**BASE, "id": "other", "capture": {**CAP, "keywords": ["zapisz"]}}
+    with pytest.raises(ValueError, match="already taken"):
+        make_with({"capture": CAP}, other=[taken])  # same kind
+    taken = {**BASE, "id": "other", "capture": {**CAP, "kind": "task", "keywords": ["notatka"]}}
+    with pytest.raises(ValueError, match="already taken"):
+        make_with({"capture": CAP}, other=[taken])  # same keyword
+
+
+@pytest.mark.parametrize("bad", [
+    {"kind": "alarm"},  # the parser's vocabulary is closed: task, event, shopping, note
+    {"keywords": ["Nota"]}, {"keywords": []}, {"map": {"colour": "x"}}, {"surprise": 1},
+])
+def test_capture_schema_rejects(bad):
+    with pytest.raises(ManifestError):
+        validate_manifest({**BASE, "capture": {**CAP, **bad}}, "demo")
+
+
+def test_accepts_schema_rejects():
+    for bad in ({"from": ["mail"]}, {"map": {"colour": "content"}}, {"order": -1}, {"surprise": 1}):
+        with pytest.raises(ManifestError):
+            validate_manifest({**BASE, "accepts": [{**ACC, **bad}]}, "demo")
+
+
+def test_real_modules_registry_for_the_ui(authed):
+    r = authed.get("/api/hub/registry").json()
+    assert [(a["module"], a["title"], a["quick"], a["map"]) for a in r["accepts"]] == [
+        ("tasks", "Zadanie", "tasks.new", {"title": "title"}),
+        ("calendar", "Wydarzenie", "calendar.new", {"title": "title"}),
+        ("notes", "Notatka", "notes.new", {"body": "content"}),
+    ]
+    assert {c["kind"]: c["module"] for c in r["capture"]} == {"task": "tasks", "event": "calendar", "shopping": "shopping", "note": "notes"}
+
+
+def test_a_kind_without_its_module_is_unavailable_not_a_crash():
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    from app.capture import parse
+    from kinds import KINDS
+
+    waw = ZoneInfo("Europe/Warsaw")
+    now = datetime(2026, 11, 26, 10, 0, tzinfo=waw)
+    no_shop = {k: v for k, v in KINDS.items() if k != "shopping"}
+    r = parse("kup mleko", waw, now, None, no_shop)
+    assert r["kind"] == "task" and r["action"] == "tasks.add_task"  # nothing sells groceries now: it is just a task
+    no_notes = {k: v for k, v in KINDS.items() if k != "note"}
+    r = parse("jutro o 9 dentysta", waw, now, None, {k: v for k, v in KINDS.items() if k != "event"})
+    assert r["kind"] == "task"  # no calendar: a timed sentence is a task with a time
+    assert parse("notatka: coś", waw, now, None, no_notes)["kind"] == "task"  # "notatka" is no keyword without the notes module
+    r = parse("coś", waw, now, "task", {})
+    assert r["problem"] == "unavailable" and r["action"] is None
+
+
+def test_unknown_forced_kind_is_rejected(authed):
+    r = authed.post("/api/hub/capture/parse", json={"text": "coś", "kind": "alarm"})
+    assert r.status_code == 422
+    assert authed.post("/api/hub/capture/parse", json={"text": "coś", "kind": "note"}).json()["action"] == "notes.create"

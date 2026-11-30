@@ -2,7 +2,7 @@
   "contract": 1,
   "id": "shopping",
   "name": "Zakupy",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Planer zakupów: produkty dopasowywane w sklepie EMMA (Opole), ceny, termin dostawy i lista do koszyka.",
   "widgets": [
     {
@@ -90,6 +90,20 @@
       }
     }
   ],
+  "capture": {
+    "kind": "shopping",
+    "title": "Zakupy",
+    "keywords": [
+      "zakupy",
+      "kup",
+      "kupić"
+    ],
+    "action": "add_item",
+    "map": {
+      "title": "query",
+      "quantity": "quantity"
+    }
+  },
   "tasks": [
     {
       "id": "refresh",

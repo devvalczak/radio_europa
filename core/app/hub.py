@@ -145,6 +145,7 @@ class Hub:
             if self.strict_integration:
                 raise ValueError(msg)
             log.warning("module %s: %s", mid, msg)
+        self._check_accepts(manifest, module, actions)
         gated = bool(manifest.get("assistant", {}).get("gated"))
         if gated and module.assistant_gate is None:
             raise ValueError("assistant.gated needs @module.assistant_access in code")
@@ -153,6 +154,41 @@ class Hub:
             if self.strict_integration:
                 raise ValueError(msg)
             log.warning("module %s: %s", mid, msg)
+
+    def _check_accepts(self, manifest: dict, module: Module, actions: dict[str, dict]) -> None:
+        """`accepts` ("Utwórz z…") and `capture` ("Dodaj zdaniem") only point at things that exist, never at an action
+        that needs confirmation, and cannot leave a required field of the action unfilled."""
+        mid = manifest["id"]
+        quick = {q["id"]: q for q in manifest.get("quick", [])}
+        ids = [a["id"] for a in manifest.get("accepts", [])]
+        if len(set(ids)) != len(ids):
+            raise ValueError("accepts ids must be unique")
+        for acc in manifest.get("accepts", []):
+            q = quick.get(acc["quick"])
+            if q is None:
+                raise ValueError(f"accepts '{acc['id']}': unknown quick '{acc['quick']}'")
+            if unknown := set(acc["map"].values()) - {f["name"] for f in q["fields"]}:
+                raise ValueError(f"accepts '{acc['id']}': not fields of quick '{acc['quick']}': {sorted(unknown)}")
+        cap = manifest.get("capture")
+        if cap is None:
+            return
+        if cap["action"] not in actions:
+            raise ValueError(f"capture: unknown action '{cap['action']}'")
+        if actions[cap["action"]].get("confirm"):
+            raise ValueError("capture: an action that needs confirmation cannot be used here")
+        model = module.actions[cap["action"]][1]
+        fields = set(model.model_fields) if model else set()
+        if unknown := set(cap["map"].values()) - fields:
+            raise ValueError(f"capture: fields not in the action input: {sorted(unknown)}")
+        required = {n for n, f in (model.model_fields.items() if model else []) if f.is_required()}
+        if missing := required - set(cap["map"].values()) - AUTO_FIELDS:
+            raise ValueError(f"capture: required fields of the action are not mapped: {sorted(missing)}")
+        if "due" in cap.get("requires", []) and "due" not in cap["map"]:
+            raise ValueError("capture: `requires` due, but `map` has no due")
+        for other_id, other in self.manifests.items():
+            oc = other.get("capture")
+            if other_id != mid and oc and (oc["kind"] == cap["kind"] or set(oc["keywords"]) & set(cap["keywords"])):
+                raise ValueError(f"capture: kind or keywords already taken by module '{other_id}'")
 
     def register(self, manifest: dict, module: Module) -> None:
         self.check(manifest, module)

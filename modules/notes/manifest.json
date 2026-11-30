@@ -2,7 +2,7 @@
   "contract": 1,
   "id": "notes",
   "name": "Notatki",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Notatki w Markdownie z tagami i wyszukiwaniem.",
   "widgets": [
     {
@@ -52,6 +52,32 @@
       "actions": {
         "create": "create"
       }
+    }
+  ],
+  "capture": {
+    "kind": "note",
+    "title": "Notatka",
+    "keywords": [
+      "notatka",
+      "notatkę"
+    ],
+    "action": "create",
+    "map": {
+      "title": "content"
+    }
+  },
+  "accepts": [
+    {
+      "id": "from_item",
+      "from": [
+        "item"
+      ],
+      "title": "Notatka",
+      "quick": "new",
+      "map": {
+        "body": "content"
+      },
+      "order": 30
     }
   ],
   "quick": [

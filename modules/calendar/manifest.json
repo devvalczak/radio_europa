@@ -2,7 +2,7 @@
   "contract": 1,
   "id": "calendar",
   "name": "Kalendarz",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Wydarzenia i przypomnienia z powiadomieniami push; synchronizacja z CalDAV (iCloud, Nextcloud, Fastmail…) i import iCal (np. Google).",
   "permissions": [
     "push.send"
@@ -83,6 +83,37 @@
         "delete": "delete_event",
         "id_field": "id"
       }
+    }
+  ],
+  "capture": {
+    "kind": "event",
+    "title": "Wydarzenie",
+    "keywords": [
+      "wydarzenie"
+    ],
+    "action": "create_event",
+    "map": {
+      "title": "title",
+      "due": "start",
+      "all_day": "all_day",
+      "end": "end"
+    },
+    "requires": [
+      "due"
+    ]
+  },
+  "accepts": [
+    {
+      "id": "from_item",
+      "from": [
+        "item"
+      ],
+      "title": "Wydarzenie",
+      "quick": "new",
+      "map": {
+        "title": "title"
+      },
+      "order": 20
     }
   ],
   "events": {

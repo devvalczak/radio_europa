@@ -3,10 +3,15 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from app.capture import parse
+from app.capture import parse as _parse
+from kinds import KINDS
 
 WAW = ZoneInfo("Europe/Warsaw")
 NOW = datetime(2026, 11, 26, 10, 0, tzinfo=WAW)  # Thursday
+
+
+def parse(text, tz, now, kind=None):
+    return _parse(text, tz, now, kind, KINDS)
 
 
 def run(text, now=NOW):

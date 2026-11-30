@@ -39,7 +39,7 @@ class ActionCall(BaseModel):
 class CaptureIn(BaseModel):
     text: str = Field(min_length=1, max_length=500)
     tz: str = Field(default="Europe/Warsaw", max_length=64)
-    kind: str | None = Field(default=None, pattern="^(task|event|shopping|note)$")
+    kind: str | None = Field(default=None, max_length=16)  # one of registry.capture_kinds (checked per request)
 
 
 class LinkIn(BaseModel):
@@ -158,6 +158,13 @@ def build_router(hub: Hub) -> APIRouter:
             raise HTTPException(500, "widget_returned_invalid_blocks") from e
         return {"blocks": blocks, "updated_at": utcnow().isoformat() + "Z"}
 
+    def _kinds(kind: str | None) -> dict:
+        """What a sentence can become now (from the loaded modules' manifests); an unknown forced kind is a 422."""
+        kinds = registry.capture_kinds(hub)
+        if kind is not None and kind not in kinds:
+            raise HTTPException(422, "unknown_kind")
+        return kinds
+
     @router.post("/hub/capture/parse")
     def capture_parse(body: CaptureIn, db: Session = Depends(get_db)):
         """One Polish sentence -> a guess (kind, title, date) with the hub action to run. Saves nothing: the UI shows
@@ -166,7 +173,8 @@ def build_router(hub: Hub) -> APIRouter:
             tz = ZoneInfo(body.tz)
         except (ZoneInfoNotFoundError, ValueError):
             raise HTTPException(422, "bad_timezone") from None
-        return {**capture.parse(body.text, tz, datetime.now(UTC), body.kind), "ai": ai.configured("capture", db)}
+        kinds = _kinds(body.kind)
+        return {**capture.parse(body.text, tz, datetime.now(UTC), body.kind, kinds), "ai": ai.configured("capture", db)}
 
     @router.post("/hub/capture/ai")
     def capture_with_ai(body: CaptureIn, user: User = Depends(require_user), db: Session = Depends(get_db)):
@@ -176,6 +184,7 @@ def build_router(hub: Hub) -> APIRouter:
             tz = ZoneInfo(body.tz)
         except (ZoneInfoNotFoundError, ValueError):
             raise HTTPException(422, "bad_timezone") from None
+        kinds = _kinds(body.kind)
         if not ai.configured("capture", db):
             raise HTTPException(503, "AI nie jest skonfigurowane (ustaw JARVIS_AI_* w .env).")
         now_ts = time.monotonic()
@@ -184,7 +193,7 @@ def build_router(hub: Hub) -> APIRouter:
             raise HTTPException(429, "Za dużo zapytań do AI w ciągu minuty. Spróbuj za chwilę.")
         ai_calls[user.id] = [*recent, now_ts]
         try:
-            out = capture_ai.parse_with_ai(body.text, tz, datetime.now(UTC), body.kind, db)
+            out = capture_ai.parse_with_ai(body.text, tz, datetime.now(UTC), body.kind, kinds, db)
         except ai.AIError as exc:
             raise HTTPException(429 if exc.code == "rate_limited" else 502, exc.user_message()) from None
         except capture_ai.BadOutput:

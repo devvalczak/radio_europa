@@ -46,5 +46,39 @@ def ref_from_href(hub: Hub, module: str, href: str | None) -> str | None:
     return f"{module}:{mt.group(1)}" if mt else None
 
 
+def capture_kinds_from(manifests) -> dict[str, dict]:
+    """"Dodaj zdaniem": the kinds a sentence can become, from manifests `capture`: {kind: {module, title, keywords,
+    action ("<module>.<action>"), map (parsed field -> action field), requires}}. Pure, so tests can feed manifests."""
+    out = {}
+    for manifest in manifests:
+        cap = manifest.get("capture")
+        if cap:
+            out[cap["kind"]] = {"module": manifest["id"], "title": cap["title"], "keywords": list(cap["keywords"]),
+                                "action": f"{manifest['id']}.{cap['action']}", "map": dict(cap["map"]),
+                                "requires": list(cap.get("requires", []))}
+    return out
+
+
+def capture_kinds(hub: Hub) -> dict[str, dict]:
+    ok = {m["id"] for m in hub.modules if m["status"] == "ok"}
+    return capture_kinds_from(m for mid, m in hub.manifests.items() if mid in ok)
+
+
+def accepts(hub: Hub) -> list[dict]:
+    """"Utwórz z…": what each module creates from another item. `map` goes from the source's fields (title, text, body =
+    title and text) to the fields of the module's quick form."""
+    ok = {m["id"] for m in hub.modules if m["status"] == "ok"}
+    out = []
+    for mid, manifest in hub.manifests.items():
+        if mid not in ok:
+            continue
+        for a in manifest.get("accepts", []):
+            out.append({"module": mid, "id": a["id"], "from": list(a["from"]), "title": a["title"], "quick": f"{mid}.{a['quick']}",
+                        "map": dict(a["map"]), "order": a.get("order", 100)})
+    return sorted(out, key=lambda a: (a["order"], a["module"]))
+
+
 def build(hub: Hub) -> dict:
-    return {"items": items(hub)}
+    kinds = capture_kinds(hub)
+    return {"items": items(hub), "accepts": accepts(hub),
+            "capture": [{"kind": k, "title": v["title"], "module": v["module"]} for k, v in kinds.items()]}

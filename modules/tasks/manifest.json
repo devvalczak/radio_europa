@@ -2,7 +2,7 @@
   "contract": 1,
   "id": "tasks",
   "name": "Zadania",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Zadania z terminami, ważnością i przypomnieniem push.",
   "permissions": [
     "push.send",
@@ -83,6 +83,37 @@
         "id_field": "id"
       },
       "autofill": true
+    }
+  ],
+  "capture": {
+    "kind": "task",
+    "title": "Zadanie",
+    "keywords": [
+      "zadanie"
+    ],
+    "action": "add_task",
+    "map": {
+      "title": "title",
+      "due": "due",
+      "all_day": "all_day",
+      "priority": "priority",
+      "duration_minutes": "duration_minutes",
+      "repeat": "repeat",
+      "tz": "tz"
+    }
+  },
+  "accepts": [
+    {
+      "id": "from_item",
+      "from": [
+        "item"
+      ],
+      "title": "Zadanie",
+      "quick": "new",
+      "map": {
+        "title": "title"
+      },
+      "order": 10
     }
   ],
   "events": {

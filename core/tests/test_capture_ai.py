@@ -6,6 +6,7 @@ import pytest
 
 from app import ai, capture_ai
 from app.config import settings
+from kinds import KINDS
 
 WAW = ZoneInfo("Europe/Warsaw")
 
@@ -93,9 +94,9 @@ def test_event_without_a_date_is_flagged_not_invented(authed, model):
 
 
 def test_repeat_only_for_tasks_with_a_date():
-    r = capture_ai.build({"kind": "task", "title": "x", "repeat": "daily"}, WAW)
+    r = capture_ai.build({"kind": "task", "title": "x", "repeat": "daily"}, WAW, KINDS)
     assert r["repeat"] is None  # no date, so nothing to repeat from
-    r = capture_ai.build({"kind": "event", "title": "x", "repeat": "daily", "due": "2026-12-02T09:00:00+01:00"}, WAW)
+    r = capture_ai.build({"kind": "event", "title": "x", "repeat": "daily", "due": "2026-12-02T09:00:00+01:00"}, WAW, KINDS)
     assert r["repeat"] is None
 
 
