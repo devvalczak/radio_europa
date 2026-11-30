@@ -3,23 +3,26 @@ import * as RMenu from "@radix-ui/react-dropdown-menu";
 import * as RToast from "@radix-ui/react-toast";
 import * as RSwitch from "@radix-ui/react-switch";
 import * as RTabs from "@radix-ui/react-tabs";
-import { Component, lazy, Suspense, useEffect, useId, useState, type ButtonHTMLAttributes, type ErrorInfo, type ReactNode } from "react";
+import { Component, forwardRef, lazy, Suspense, useEffect, useId, useState, type ButtonHTMLAttributes, type ErrorInfo, type InputHTMLAttributes, type ReactNode } from "react";
 import { reportError } from "@jarvis/sdk";
 import type { MarkdownEditorProps } from "./editor/MarkdownEditor";
 
 /** Shared building blocks. Module pages compose these so every app looks the same and follows the theme. */
 
-export const Card = ({ title, actions, children, className = "" }: { title?: string; actions?: ReactNode; children?: ReactNode; className?: string }) => (
-  <section className={`card stack ${className}`}>
-    {(title || actions) && (
-      <header className="row between">
-        {title && <h2>{title}</h2>}
-        {actions}
-      </header>
-    )}
-    {children}
-  </section>
-);
+export const Card = ({ title, actions, children, className = "" }: { title?: string; actions?: ReactNode; children?: ReactNode; className?: string }) => {
+  const id = useId();
+  return (
+    <section className={`card stack ${className}`.trim()} aria-labelledby={title ? id : undefined}>
+      {(title || actions) && (
+        <header className="row between">
+          {title && <h2 id={id}>{title}</h2>}
+          {actions}
+        </header>
+      )}
+      {children}
+    </section>
+  );
+};
 
 export const Button = ({ variant = "default", ...rest }: { variant?: "default" | "primary" | "danger" | "ghost" } & ButtonHTMLAttributes<HTMLButtonElement>) => (
   <button {...rest} className={`${variant === "default" ? "" : variant} ${rest.className ?? ""}`.trim()} />
@@ -38,6 +41,49 @@ export const Row = ({ children, between = false }: { children: ReactNode; betwee
 
 export const Muted = ({ children }: { children: ReactNode }) => <p className="muted">{children}</p>;
 export const ErrorText = ({ children }: { children: ReactNode }) => (children ? <p className="error">{children}</p> : null);
+
+/** Failed load: what went wrong plus a retry button. Use instead of hand-written "error + Spróbuj ponownie" blocks. */
+export const LoadError = ({ message, onRetry, retryLabel = "Spróbuj ponownie", className = "" }: {
+  message: ReactNode; onRetry: () => void; retryLabel?: string; className?: string;
+}) => (
+  <div className={`stack ${className}`.trim()} role="alert">
+    <ErrorText>{message}</ErrorText>
+    <div className="row"><Button onClick={onRetry}>{retryLabel}</Button></div>
+  </div>
+);
+
+/** The ✕ drawing alone (inside chips and tags); `CloseButton` wraps it in a button. */
+export const CloseIcon = ({ size = 14 }: { size?: number }) => (
+  <svg viewBox="0 0 16 16" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+    <path d="M4 4l8 8M12 4l-8 8" />
+  </svg>
+);
+
+/** Small ✕ button (SVG, so it sits exactly in the middle in every font). Forwards its ref and props: works inside Radix `asChild`. */
+export const CloseButton = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLButtonElement>>(
+  ({ className = "", "aria-label": label = "Zamknij", ...rest }, ref) => (
+    <button ref={ref} type="button" {...rest} aria-label={label} className={`ghost icon-btn ${className}`.trim()}>
+      <CloseIcon />
+    </button>
+  ),
+);
+CloseButton.displayName = "CloseButton";
+
+/** The field for a fresh second factor: a TOTP code, or the account password while 2FA is off (`needs` comes from the server).
+ *  Sets type, keyboard and autocomplete the same way everywhere (Ustawienia, kopie, SSH). */
+export const CodeField = ({ needs, value, onChange, label, autoFocus, required }: {
+  needs: "totp" | "password"; value: string; onChange: (v: string) => void; label?: string; autoFocus?: boolean; required?: boolean;
+}) => {
+  const totp = needs === "totp";
+  const props: InputHTMLAttributes<HTMLInputElement> = {
+    type: totp ? "text" : "password", inputMode: totp ? "numeric" : undefined, autoComplete: totp ? "one-time-code" : "current-password",
+  };
+  return (
+    <Field label={label ?? (totp ? "Kod z aplikacji 2FA" : "Hasło konta")}>
+      <input {...props} autoFocus={autoFocus} required={required} value={value} onChange={(e) => onChange(e.target.value)} />
+    </Field>
+  );
+};
 export const Tag = ({ children, onClick }: { children: ReactNode; onClick?: () => void }) =>
   onClick ? (
     <button type="button" className="tag bare" onClick={onClick}>{children}</button>
@@ -125,7 +171,7 @@ export const Dialog = ({ open, onClose, title, children, actions }: {
       <RDialog.Content className="ui-dialog card" aria-describedby={undefined}>
         <header className="row between">
           <RDialog.Title asChild><h2>{title}</h2></RDialog.Title>
-          <RDialog.Close asChild><button className="ghost icon-btn" aria-label="Zamknij">✕</button></RDialog.Close>
+          <RDialog.Close asChild><CloseButton /></RDialog.Close>
         </header>
         <div className="ui-dialog-body">{children}</div>
         {actions && <footer className="row">{actions}</footer>}
@@ -214,7 +260,7 @@ export function Toaster() {
               <button className="ghost" onClick={t.action.run}>{t.action.label}</button>
             </RToast.Action>
           )}
-          <RToast.Close asChild><button className="ghost icon-btn" aria-label="Zamknij">✕</button></RToast.Close>
+          <RToast.Close asChild><CloseButton /></RToast.Close>
         </RToast.Root>
       ))}
       <RToast.Viewport className="ui-toasts" />

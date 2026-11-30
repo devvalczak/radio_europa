@@ -1,4 +1,4 @@
-import { api } from "@jarvis/sdk";
+import { api, browserTz } from "@jarvis/sdk";
 import { toast } from "./index";
 
 interface TaskOut {
@@ -33,7 +33,7 @@ export async function autofillTask(id: number, onChanged?: () => void): Promise<
         void api(`/m/tasks/${id}`, {
           method: "PUT",
           body: { title: b.title, notes: b.notes, due: b.due, all_day: b.all_day, priority: b.priority, duration_minutes: b.duration_minutes,
-            remind_minutes: b.remind_minutes, repeat: b.repeat, tz: Intl.DateTimeFormat().resolvedOptions().timeZone },
+            remind_minutes: b.remind_minutes, repeat: b.repeat, tz: browserTz() },
         }).then(() => onChanged?.()),
     },
   });

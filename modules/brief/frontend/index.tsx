@@ -1,5 +1,5 @@
-import { ApiError, createT, moduleApi, ModuleDef, notifyChanged } from "@jarvis/sdk";
-import { Button, Card, ErrorText, Field, Muted, PageTitle, Skeleton, Switch, toast } from "@jarvis/ui";
+import { browserTz, createT, errorWithDetail, formatDateTime, moduleApi, ModuleDef, notifyChanged } from "@jarvis/sdk";
+import { Button, Card, ErrorText, Field, LoadError, Muted, PageTitle, Skeleton, Switch, toast } from "@jarvis/ui";
 import { useCallback, useEffect, useState } from "react";
 import pl from "../locales/pl.json";
 import { TodayTile } from "./today";
@@ -24,8 +24,6 @@ interface Brief {
 const t = createT(pl);
 const api = moduleApi("brief");
 const DAYS = ["pon", "wt", "śr", "czw", "pt", "sob", "niedz"];
-const browserTz = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "Europe/Warsaw";
-const msg = (e: unknown) => (e instanceof ApiError ? `${t("failed")} (${e.info || e.detail})` : t("failed"));
 
 function Page() {
   const [s, setS] = useState<Settings | null>(null);
@@ -51,7 +49,7 @@ function Page() {
       notifyChanged("brief");
       loadBrief();
     } catch (e) {
-      toast(msg(e), { tone: "error" });
+      toast(errorWithDetail(t("failed"), e), { tone: "error" });
     } finally {
       setBusy(false);
     }
@@ -64,7 +62,7 @@ function Page() {
       toast(r.devices ? t("sentTo", { n: r.devices }) : t("sentNone"), { tone: r.devices ? "ok" : "info" });
       load();
     } catch (e) {
-      toast(msg(e), { tone: "error", action: { label: t("retry"), run: sendNow } });
+      toast(errorWithDetail(t("failed"), e), { tone: "error", action: { label: t("retry"), run: sendNow } });
     } finally {
       setBusy(false);
     }
@@ -77,10 +75,7 @@ function Page() {
     <>
       <PageTitle sub={t("sub")}>{t("title")}</PageTitle>
       {error ? (
-        <Card>
-          <ErrorText>{error}</ErrorText>
-          <div className="row"><Button onClick={load}>{t("retry")}</Button></div>
-        </Card>
+        <Card><LoadError message={error} onRetry={load} retryLabel={t("retry")} /></Card>
       ) : !s ? (
         <Card><Skeleton lines={4} /></Card>
       ) : (
@@ -151,7 +146,7 @@ function Page() {
               </div>
               <Muted>
                 {s.last_sent_at
-                  ? t("last", { when: new Date(s.last_sent_at).toLocaleString("pl-PL", { dateStyle: "medium", timeStyle: "short" }), n: s.last_devices })
+                  ? t("last", { when: formatDateTime(s.last_sent_at), n: s.last_devices })
                   : t("never")}
               </Muted>
               {s.last_error && <ErrorText>{t("lastError", { error: s.last_error })}</ErrorText>}

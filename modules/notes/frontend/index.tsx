@@ -1,5 +1,5 @@
-import { ApiError, clearHashParams, createT, hashParam, moduleApi, ModuleDef, notifyChanged, useHashParam } from "@jarvis/sdk";
-import { Button, Card, confirmDialog, ErrorText, MarkdownEditor, Muted, PageTitle, CreateFrom, ItemPicker, RelatedPanel, Row, Switch, Tag, TagEditor, toast } from "@jarvis/ui";
+import { ApiError, formatWhen, createT, hashParam, moduleApi, ModuleDef, notifyChanged, useDeepLink } from "@jarvis/sdk";
+import { Button, Card, CloseIcon, confirmDialog, ErrorText, MarkdownEditor, Muted, PageTitle, CreateFrom, ItemPicker, RelatedPanel, Row, Switch, Tag, TagEditor, toast } from "@jarvis/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import pl from "../locales/pl.json";
 
@@ -122,13 +122,7 @@ function Page() {
   };
 
   // deep link from search: #/notes?id=5
-  const deep = useHashParam("id");
-  useEffect(() => {
-    if (!deep) return;
-    clearHashParams();
-    api.get<Note>(`/${deep}`).then((n) => void open(n)).catch(() => toast(t("notFound"), { tone: "error" }));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [deep]);
+  useDeepLink((id) => api.get<Note>(`/${id}`), (n) => void open(n), () => toast(t("notFound"), { tone: "error" }));
 
   async function remove() {
     if (!sel || !(await confirmDialog(t("confirmDelete")))) return;
@@ -155,7 +149,7 @@ function Page() {
           <input placeholder={t("search")} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t("search")} />
           {(tag || allTags.length > 0) && (
             <Row>
-              {tag ? <Tag onClick={() => setTag("")}>#{tag} ✕</Tag> : allTags.map((x) => <Tag key={x} onClick={() => setTag(x)}>#{x}</Tag>)}
+              {tag ? <Tag onClick={() => setTag("")}>#{tag} <CloseIcon size={10} /></Tag> : allTags.map((x) => <Tag key={x} onClick={() => setTag(x)}>#{x}</Tag>)}
             </Row>
           )}
           <div className="items">
@@ -163,7 +157,7 @@ function Page() {
               <Button key={n.id} className={`item ${sel?.id === n.id ? "on" : ""}`} onClick={() => void open(n)}>
                 <b>{n.pinned ? "📌 " : ""}{n.title || t("noTitle")}</b>
                 <span className="muted">
-                  {new Date(n.updated_at).toLocaleDateString("pl-PL", { day: "numeric", month: "short" })}
+                  {formatWhen(n.updated_at, true)}
                   {n.snippet ? ` · ${n.snippet}` : ""}
                 </span>
               </Button>

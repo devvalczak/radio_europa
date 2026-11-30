@@ -1,4 +1,4 @@
-import { ApiError, createT, moduleApi, ModuleDef } from "@jarvis/sdk";
+import { ApiError, createT, formatDateTime, moduleApi, ModuleDef } from "@jarvis/sdk";
 import { Button, Card, ErrorText, Muted, PageTitle, Row } from "@jarvis/ui";
 import { useCallback, useEffect, useState } from "react";
 import pl from "../locales/pl.json";
@@ -105,7 +105,7 @@ function Page() {
             ))}
           </ul>
           {l.error && <ErrorText>{l.error}</ErrorText>}
-          {l.fetched_at && <small className="muted">{t("updated")}: {new Date(l.fetched_at).toLocaleString("pl-PL")}</small>}
+          {l.fetched_at && <small className="muted">{t("updated")}: {formatDateTime(l.fetched_at)}</small>}
         </Card>
       ))}
     </>

@@ -7,7 +7,7 @@ from collections import deque
 from urllib.parse import urlsplit
 from datetime import UTC, datetime, time as dtime, timedelta
 from typing import Literal
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import AwareDatetime, BaseModel, Field, model_validator
@@ -18,7 +18,7 @@ from app import crypto
 from app.db import get_db
 from app.hub import hub
 from app.sdk import ActionError, AgendaItem, ButtonSpec, ButtonsBlock, Check, Ctx, ListBlock, ListItem, Module, Reminder, TextBlock, WidgetOpts, text_match
-from app.timeutil import iso_z, to_utc_naive, utcnow
+from app.timeutil import is_zone, iso_z, to_utc_naive, utcnow, zone_or_422
 
 from . import caldav, ical, series, sync
 from .models import CalendarFeed, CalendarPendingDelete, CalendarSource, Event
@@ -54,10 +54,8 @@ class EventIn(BaseModel):
     @model_validator(mode="after")
     def _repeat_needs_a_zone(self):
         if self.repeat:
-            try:
-                ZoneInfo(self.tz or "")
-            except (ZoneInfoNotFoundError, ValueError, KeyError, OSError):
-                raise ValueError("a repeating event needs a valid tz, e.g. Europe/Warsaw") from None
+            if not is_zone(self.tz):
+                raise ValueError("a repeating event needs a valid tz, e.g. Europe/Warsaw")
         return self
 
 
@@ -148,10 +146,7 @@ def get_feed(db: Session = Depends(get_db)):
 def create_feed(body: FeedIn, db: Session = Depends(get_db)):
     """Creates the subscription address, or replaces it (the old address stops working). The token is returned
     only here: the database keeps just its hash."""
-    try:
-        ZoneInfo(body.tz)
-    except Exception as exc:  # noqa: BLE001
-        raise HTTPException(422, "invalid_timezone") from exc
+    zone_or_422(body.tz)
     token = secrets.token_urlsafe(32)
     feed = db.get(CalendarFeed, 1) or CalendarFeed(id=1)
     feed.token_hash, feed.tz, feed.created_at = _hash(token), body.tz, utcnow()
@@ -277,10 +272,7 @@ def create_source(body: SourceIn, db: Session = Depends(get_db)):
     if not crypto.available():
         raise HTTPException(409, {"code": "encryption_key_missing",
                                   "detail": "Brak klucza szyfrowania (JARVIS_ENCRYPTION_KEY) — uruchom `make encryption-key`."})
-    try:
-        ZoneInfo(body.tz)
-    except Exception as exc:  # noqa: BLE001
-        raise HTTPException(422, "invalid_timezone") from exc
+    zone_or_422(body.tz)
     url = body.url.strip()
     src = CalendarSource(kind=body.kind, label=body.label.strip(), url_enc=crypto.encrypt(url),
                          url_host=urlsplit(url).hostname or "", username=body.username.strip() if body.kind == "caldav" else "",

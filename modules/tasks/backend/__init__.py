@@ -9,9 +9,8 @@ from datetime import datetime, timedelta
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import AwareDatetime, BaseModel, Field, field_validator
+from pydantic import AwareDatetime, BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -20,7 +19,7 @@ from app.db import get_db
 from app.hub import hub
 from app.sdk import (ActionError, AgendaItem, ButtonSpec, ButtonsBlock, Check, Ctx, ListBlock, ListItem, Module, Reminder, StatBlock,
                      TextBlock, WidgetOpts, text_match)
-from app.timeutil import iso_z, to_utc_naive, utcnow
+from app.timeutil import Zone, iso_z, to_utc_naive, utcnow
 
 from .models import Task
 from .recurrence import next_due
@@ -46,16 +45,7 @@ class TaskIn(BaseModel):
     duration_minutes: int | None = Field(default=None, ge=1, le=24 * 60)  # estimated length, used to plan the day
     remind_minutes: int | None = Field(default=0, ge=0, le=MAX_REMIND_MINUTES)
     repeat: Literal["daily", "weekdays", "weekly", "monthly", "yearly"] | None = None  # needs a due date
-    tz: str = Field(default="Europe/Warsaw", max_length=64)  # the user's zone (browser), for the repeat
-
-    @field_validator("tz")
-    @classmethod
-    def _known_zone(cls, v: str) -> str:
-        try:
-            ZoneInfo(v)
-        except (ZoneInfoNotFoundError, ValueError):
-            raise ValueError("unknown time zone") from None
-        return v
+    tz: Zone = Field(default="Europe/Warsaw", max_length=64)  # the user's zone (browser), for the repeat
 
 
 def _out(t: Task) -> dict:

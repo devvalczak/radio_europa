@@ -87,6 +87,7 @@ button.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--danger
 button.ghost { background: transparent; border-color: transparent; }
 button.ghost:hover:not(:disabled) { background: var(--panel-2); border-color: transparent; }
 button.icon-btn { width: var(--control-height); padding: 0; }
+button.icon-btn svg { display: block; margin: auto; }
 .tile-controls button, .tile-controls select { min-height: 28px; padding: 0 8px; font-size: 13px; }
 
 .tag {
@@ -96,7 +97,8 @@ button.icon-btn { width: var(--control-height); padding: 0; }
 }
 button.tag { cursor: pointer; min-height: 0; font-family: inherit; }
 button.tag:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.tag .icon-btn { min-height: 0; width: 18px; height: 18px; padding: 0; font-size: 11px; line-height: 1; border-radius: 50%; }
+.tag .icon-btn { min-height: 0; width: 18px; height: 18px; padding: 0; border-radius: 50%; }
+.tag .icon-btn svg { width: 10px; height: 10px; }
 .tag-editor .row { gap: 6px; align-items: center; }
 input.tag-input { flex: 1 1 120px; min-width: 100px; min-height: 30px; padding: 4px 8px; }
 .related { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: var(--border-width) solid var(--line); }
@@ -629,7 +631,7 @@ button.term-key:focus-visible { outline: 2px solid var(--focus); outline-offset:
 .ssh-tab.ended { opacity: .6; }
 .ssh-tab button { padding: 6px 10px; cursor: pointer; color: var(--text); font: 500 13px/1 var(--font); }
 .ssh-tab button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
-.ssh-tab-x { color: var(--muted) !important; padding: 6px 8px 6px 2px !important; }
+.ssh-tab .ssh-tab-x { width: auto; min-height: 0; color: var(--muted); padding: 6px 8px 6px 2px; }
 .ssh-term { height: min(62dvh, 640px); }
 .ssh-widget-term { display: flex; flex-direction: column; gap: 6px; height: 100%; min-height: 240px; }
 .tile-body:has(.ssh-widget-term) { display: flex; flex-direction: column; overflow: hidden; }

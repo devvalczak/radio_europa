@@ -1,8 +1,8 @@
-import { api, ApiError, useRegistry } from "@jarvis/sdk";
-import { Button, PageTitle, Switch } from "@jarvis/ui";
+import { api, useRegistry } from "@jarvis/sdk";
+import { Button, Card, PageTitle, Switch } from "@jarvis/ui";
 import { useEffect, useState } from "react";
 import type { AuthStatus } from "./App";
-import { errorText, t } from "./i18n";
+import { apiError, t } from "./i18n";
 import { getHome, setHome } from "./homeRoute";
 import { enablePush, pushSupported } from "./push";
 import type { ModuleInfo } from "./Shell";
@@ -41,15 +41,14 @@ export function Settings({ status, onChange, modules }: { status: AuthStatus; on
       await fn();
       setMsg(ok);
     } catch (e) {
-      setMsg(e instanceof ApiError ? errorText(e.detail) : e instanceof Error ? e.message : "Błąd");
+      setMsg(apiError(e, e instanceof Error ? e.message : "Błąd"));
     }
   };
 
   return (
     <>
       <PageTitle>{t.settings}</PageTitle>
-      <section className="card stack">
-        <h2>{t.today.home}</h2>
+      <Card title={t.today.home}>
         <Switch
           checked={homeToday}
           onChange={(v) => {
@@ -59,9 +58,8 @@ export function Settings({ status, onChange, modules }: { status: AuthStatus; on
           label={t.today.homeToday}
         />
         <p className="muted">{t.today.homeHint}</p>
-      </section>
-      <section className="card stack">
-        <h2>{t.tabbar.title}</h2>
+      </Card>
+      <Card title={t.tabbar.title}>
         <p className="muted">{t.tabbar.hint(TAB_MAX)}</p>
         {tabPages.map((p) => (
           <Switch
@@ -78,9 +76,8 @@ export function Settings({ status, onChange, modules }: { status: AuthStatus; on
             <Button onClick={resetTabbar}>{t.tabbar.reset}</Button>
           </div>
         )}
-      </section>
-      <section className="card stack">
-        <h2>{t.theme}</h2>
+      </Card>
+      <Card title={t.theme}>
         <div className="theme-grid" role="radiogroup" aria-label={t.theme}>
           {themes.map((x) => (
             // the preview shows the theme's own colours and fonts: inline styles are the point here
@@ -105,21 +102,19 @@ export function Settings({ status, onChange, modules }: { status: AuthStatus; on
           ))}
         </div>
         <small className="muted">Własny motyw: dodaj plik JSON do frontend/public/themes i wpis w index.json.</small>
-      </section>
+      </Card>
 
-      <section className="card stack">
-        <h2>{t.notifications}</h2>
+      <Card title={t.notifications}>
         {!pushSupported() && <p className="muted">Ta przeglądarka nie obsługuje powiadomień push.</p>}
         <div className="row">
-          <button disabled={!pushSupported()} onClick={() => run(enablePush, "Włączono.")}>
+          <Button disabled={!pushSupported()} onClick={() => run(enablePush, "Włączono.")}>
             {t.enablePush}
-          </button>
-          <button onClick={() => run(() => api("/push/test", { method: "POST" }), "Wysłano.")}>{t.testPush}</button>
+          </Button>
+          <Button onClick={() => run(() => api("/push/test", { method: "POST" }), "Wysłano.")}>{t.testPush}</Button>
         </div>
-      </section>
+      </Card>
 
-      <section className="card stack">
-        <h2>{t.twofa}</h2>
+      <Card title={t.twofa}>
         {status.totp_enabled ? (
           <p>Włączona.</p>
         ) : totp ? (
@@ -131,8 +126,8 @@ export function Settings({ status, onChange, modules }: { status: AuthStatus; on
             </small>
             <div className="row">
               <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="000000" inputMode="numeric" />
-              <button
-                className="primary"
+              <Button
+                variant="primary"
                 onClick={() =>
                   run(async () => {
                     await api("/auth/totp/confirm", { method: "POST", body: { code } });
@@ -142,40 +137,39 @@ export function Settings({ status, onChange, modules }: { status: AuthStatus; on
                 }
               >
                 {t.save}
-              </button>
+              </Button>
             </div>
           </>
         ) : (
-          <button onClick={() => run(async () => setTotp(await api("/auth/totp/begin", { method: "POST" })))}>
+          <Button onClick={() => run(async () => setTotp(await api("/auth/totp/begin", { method: "POST" })))}>
             Włącz 2FA
-          </button>
+          </Button>
         )}
-      </section>
+      </Card>
 
       <Backups />
 
       <AiSettings />
 
       {modules.some((m) => m.status === "error") && (
-        <section className="card stack">
-          <h2>{t.brokenModules}</h2>
+        <Card title={t.brokenModules}>
           {modules.filter((m) => m.status === "error").map((m) => (
             <p key={m.id}>
               <b>{m.id}</b> <span className="error">{m.error}</span>
             </p>
           ))}
-        </section>
+        </Card>
       )}
 
       {msg && <p className="muted">{msg}</p>}
-      <button
+      <Button
         onClick={async () => {
           await api("/auth/logout", { method: "POST" });
           onChange();
         }}
       >
         {t.logout} ({status.username})
-      </button>
+      </Button>
     </>
   );
 }

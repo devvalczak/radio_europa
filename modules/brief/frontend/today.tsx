@@ -1,5 +1,5 @@
-import { api, ApiError, createT, dayKey, hhmm, notifyChanged, openQuick } from "@jarvis/sdk";
-import { Button, Skeleton, Tag, toast } from "@jarvis/ui";
+import { api, browserTz, createT, dayKey, hhmm, notifyChanged, openQuick, errorMessage } from "@jarvis/sdk";
+import { Button, LoadError, Skeleton, Tag, toast } from "@jarvis/ui";
 import { useCallback, useEffect, useState } from "react";
 import pl from "../locales/pl.json";
 
@@ -13,7 +13,6 @@ const t = createT(pl);
 interface Section<T> { id: string; data: T | null; error: { code: string } | null }
 // one request: the server composes the sections from what the modules declare in their manifests (`brief`)
 const sections = () => api<{ sections: Section<unknown>[] }>("/m/brief/today", { query: { only: "tasks,calendar" } }).then((r) => r.sections);
-const tz = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "Europe/Warsaw";
 
 export function TodayTile() {
   const [tasks, setTasks] = useState<Task[] | null>(null);
@@ -50,7 +49,7 @@ export function TodayTile() {
       notifyChanged("tasks");
       if (value) toast(t("today.done", { title: task.title }), { action: { label: t("today.undo"), run: () => void done(task, false) } });
     } catch (e) {
-      toast(e instanceof ApiError ? e.info || e.detail : t("today.failed"), { tone: "error" });
+      toast(errorMessage(e, t("today.failed")), { tone: "error" });
     }
   };
 
@@ -65,21 +64,18 @@ export function TodayTile() {
       await api(`/m/tasks/${task.id}`, {
         method: "PUT",
         body: { title: full.title, notes: full.notes, due: next.toISOString(), all_day: full.all_day, priority: full.priority, duration_minutes: full.duration_minutes,
-          remind_minutes: full.remind_minutes, repeat: full.repeat, tz: tz() },
+          remind_minutes: full.remind_minutes, repeat: full.repeat, tz: browserTz() },
       });
       notifyChanged("tasks");
       toast(t("today.snoozed", { title: task.title }));
     } catch (e) {
-      toast(e instanceof ApiError ? e.info || e.detail : t("today.failed"), { tone: "error" });
+      toast(errorMessage(e, t("today.failed")), { tone: "error" });
     }
   };
 
   if (failed) {
     return (
-      <div className="stack">
-        <p className="muted">{t("today.failed")}</p>
-        <div className="row"><Button onClick={load}>{t("today.retry")}</Button></div>
-      </div>
+      <LoadError message={t("today.failed")} onRetry={load} retryLabel={t("today.retry")} />
     );
   }
   if (!tasks || !events) return <Skeleton lines={4} />;

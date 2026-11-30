@@ -1,4 +1,4 @@
-import { ApiError, clearHashParams, createT, moduleApi, ModuleDef, notifyChanged, useHashParam } from "@jarvis/sdk";
+import { ApiError, browserTz, clearHashParams, formatWhen, createT, moduleApi, ModuleDef, notifyChanged, useHashParam } from "@jarvis/sdk";
 import { Button, Card, confirmDialog, ErrorText, Field, ItemTags, Muted, PageTitle, RelatedPanel, Row, Switch, Tag, toast } from "@jarvis/ui";
 import { useCallback, useEffect, useState } from "react";
 import pl from "../locales/pl.json";
@@ -16,9 +16,7 @@ interface Alarm {
 const t = createT(pl);
 const api = moduleApi("alarms");
 const DOW = t("dow").split(",");
-const browserTz = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 
-const nextText = (iso: string) => new Date(iso).toLocaleString("pl-PL", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const daysText = (days: number[]) => (days.length === 0 ? t("once") : days.length === 7 ? t("everyDay") : days.map((d) => DOW[d - 1]).join(", "));
 
 function Page() {
@@ -113,7 +111,7 @@ function Page() {
               <span>
                 <b className="alarm-time">{a.time}</b> {a.label}
                 <small className="muted block">
-                  {daysText(a.days)} · {a.enabled && a.next_fire ? `${t("next")}: ${nextText(a.next_fire)}` : t("off")}
+                  {daysText(a.days)} · {a.enabled && a.next_fire ? `${t("next")}: ${formatWhen(a.next_fire, false, true)}` : t("off")}
                 </small>
               </span>
               <Row>

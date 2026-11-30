@@ -11,9 +11,7 @@ from .hub import Hub
 
 def items(hub: Hub) -> list[dict]:
     out = []
-    for m in hub.modules:
-        if m["status"] != "ok":
-            continue
+    for m in hub.running:
         manifest = hub.manifests[m["id"]]
         for it in manifest.get("items", []):
             caps = list(it.get("capabilities", []))
@@ -61,7 +59,7 @@ def capture_kinds_from(manifests) -> dict[str, dict]:
 
 
 def capture_kinds(hub: Hub) -> dict[str, dict]:
-    ok = {m["id"] for m in hub.modules if m["status"] == "ok"}
+    ok = hub.running_ids
     return capture_kinds_from(m for mid, m in hub.manifests.items() if mid in ok)
 
 
@@ -75,7 +73,7 @@ def _limits(hub: Hub, module: str, action: str, mapping: dict[str, str]) -> dict
 def accepts(hub: Hub) -> list[dict]:
     """"Utwórz z…": what each module creates from another item. `map` goes from the source's fields (title, text, body =
     title and text) to the fields of the module's quick form."""
-    ok = {m["id"] for m in hub.modules if m["status"] == "ok"}
+    ok = hub.running_ids
     out = []
     for mid, manifest in hub.manifests.items():
         if mid not in ok:
@@ -91,7 +89,7 @@ def accepts(hub: Hub) -> list[dict]:
 def brief_sections(hub: Hub) -> dict[str, dict]:
     """Sections of the morning brief that modules offer (manifest `brief`): {id: {module, title, href, action ("<module>.<action>"),
     input, default}}, in `order`. How a section is written stays in the brief module; what to call and when is declared here."""
-    ok = {m["id"] for m in hub.modules if m["status"] == "ok"}
+    ok = hub.running_ids
     found = []
     for mid, m in hub.manifests.items():
         b = m.get("brief")
@@ -103,7 +101,7 @@ def brief_sections(hub: Hub) -> dict[str, dict]:
 
 def nav(hub: Hub) -> list[dict]:
     """Pages for the default tab bar of the phone (manifest `nav.tabbar_default`), in order."""
-    ok = {m["id"] for m in hub.modules if m["status"] == "ok"}
+    ok = hub.running_ids
     out = [{"module": mid, "order": m["nav"].get("order", 100)} for mid, m in hub.manifests.items() if mid in ok and m.get("nav", {}).get("tabbar_default")]
     return sorted(out, key=lambda n: (n["order"], n["module"]))
 

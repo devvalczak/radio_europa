@@ -16,7 +16,6 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import ai
 from .ai_uses import DEFAULT
 from .auth import require_user
 from .config import settings

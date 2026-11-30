@@ -1,4 +1,4 @@
-import { api, ApiError } from "@jarvis/sdk";
+import { api, browserTz, errorMessage } from "@jarvis/sdk";
 import { Button, Card, ErrorText, Muted, PageTitle, Row, Skeleton, StatusMark, toast, type Status as MarkStatus } from "@jarvis/ui";
 import { useCallback, useEffect, useState } from "react";
 import { t } from "./i18n";
@@ -70,7 +70,7 @@ async function deviceChecks(): Promise<{ results: Result[]; endpoint: string | n
   } catch {
     add("error", t.debug.dev.clock, t.debug.dev.offline);
   }
-  add("ok", t.debug.dev.tz, `${Intl.DateTimeFormat().resolvedOptions().timeZone} · ${navigator.language}`);
+  add("ok", t.debug.dev.tz, `${browserTz()} · ${navigator.language}`);
   const standalone = window.matchMedia?.("(display-mode: standalone)").matches;
   add(standalone ? "ok" : "skip", t.debug.dev.pwa, standalone ? t.debug.dev.pwaYes : t.debug.dev.pwaNo, standalone ? "" : t.debug.dev.pwaHint);
   add(navigator.onLine ? "ok" : "error", t.debug.dev.network, navigator.onLine ? t.debug.dev.online : t.debug.dev.offline);
@@ -135,7 +135,7 @@ function DeviceCard() {
       const r = await api<{ ok: boolean; detail: string }>("/push/test-device", { method: "POST", body: { endpoint: state.endpoint } });
       toast(r.ok ? t.debug.push.sent : r.detail, { tone: r.ok ? "ok" : "error" });
     } catch (e) {
-      toast(e instanceof ApiError ? e.info || e.detail : t.debug.push.enableFailed, { tone: "error" });
+      toast(errorMessage(e, t.debug.push.enableFailed), { tone: "error" });
     } finally {
       setBusy(false);
     }

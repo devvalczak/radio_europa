@@ -6,7 +6,6 @@ import re
 import time
 from datetime import UTC, datetime
 from pathlib import Path
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import FileResponse
@@ -22,7 +21,7 @@ from .hub import Hub, HubError
 from .logs import redact_text
 from .models import AuditLog, User, UserLayout
 from .sdk import AUTO_FIELDS, ActionError, Ctx
-from .timeutil import utcnow
+from .timeutil import utcnow, zone_or_422
 from .widgets import AgendaItem, Block, ListItem
 
 _blocks = TypeAdapter(list[Block])
@@ -73,9 +72,7 @@ def build_router(hub: Hub) -> APIRouter:
 
     def catalog() -> list[dict]:
         out = []
-        for m in hub.modules:
-            if m["status"] != "ok":
-                continue
+        for m in hub.running:
             for w in hub.manifests[m["id"]].get("widgets", []):
                 out.append({"module": m["id"], "module_name": m["name"], "widget": w["id"], "title": w["title"],
                             "description": w.get("description", ""), "views": w.get("views", []),
@@ -85,9 +82,7 @@ def build_router(hub: Hub) -> APIRouter:
 
     def quick_actions() -> list[dict]:
         out = []
-        for m in hub.modules:
-            if m["status"] != "ok":
-                continue
+        for m in hub.running:
             for q in hub.manifests[m["id"]].get("quick", []):
                 action = hub.actions[f"{m['id']}.{q['action']}"]
                 schema = action.input_model.model_json_schema() if action.input_model else {"properties": {}}
@@ -170,10 +165,7 @@ def build_router(hub: Hub) -> APIRouter:
     def capture_parse(body: CaptureIn, db: Session = Depends(get_db)):
         """One Polish sentence -> a guess (kind, title, date) with the hub action to run. Saves nothing: the UI shows
         a preview and then calls the action like any other write (audit, toast)."""
-        try:
-            tz = ZoneInfo(body.tz)
-        except (ZoneInfoNotFoundError, ValueError):
-            raise HTTPException(422, "bad_timezone") from None
+        tz = zone_or_422(body.tz, "bad_timezone")
         kinds = _kinds(body.kind)
         return {**capture.parse(body.text, tz, datetime.now(UTC), body.kind, kinds), "ai": ai.configured("capture", db)}
 
@@ -181,10 +173,7 @@ def build_router(hub: Hub) -> APIRouter:
     def capture_with_ai(body: CaptureIn, user: User = Depends(require_user), db: Session = Depends(get_db)):
         """The same preview as /hub/capture/parse, understood by the AI. Only on an explicit click (the sentence leaves the
         app); the model has no tools and its JSON is validated. Nothing about the sentence or the answer is logged."""
-        try:
-            tz = ZoneInfo(body.tz)
-        except (ZoneInfoNotFoundError, ValueError):
-            raise HTTPException(422, "bad_timezone") from None
+        tz = zone_or_422(body.tz, "bad_timezone")
         kinds = _kinds(body.kind)
         if not ai.configured("capture", db):
             raise HTTPException(503, "AI nie jest skonfigurowane (ustaw JARVIS_AI_* w .env).")
@@ -214,7 +203,7 @@ def build_router(hub: Hub) -> APIRouter:
         q = q.strip()
         if len(q) < 2:
             return []
-        names = {m["id"]: m["name"] for m in hub.modules if m["status"] == "ok"}
+        names = {m["id"]: m["name"] for m in hub.running}
         out = []
         for mid, fn in hub.searchers:
             if mid not in names:
@@ -318,11 +307,8 @@ def build_router(hub: Hub) -> APIRouter:
             raise HTTPException(422, "Daty muszą mieć strefę czasową.")
         if end <= start or (end - start).days > 100:
             raise HTTPException(422, "Zakres musi mieć od 1 do 100 dni.")
-        try:
-            ZoneInfo(tz)
-        except (ZoneInfoNotFoundError, ValueError):
-            raise HTTPException(422, "Nieznana strefa czasowa.") from None
-        names = {m["id"] for m in hub.modules if m["status"] == "ok"}
+        zone_or_422(tz, "Nieznana strefa czasowa.")
+        names = hub.running_ids
         out: list[dict] = []
         for mid, fn in hub.agendas:
             if mid not in names:

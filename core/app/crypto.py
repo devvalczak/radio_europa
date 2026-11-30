@@ -5,6 +5,7 @@ does not reveal credentials. Several comma-separated keys allow rotation: the fi
 """
 
 from cryptography.fernet import Fernet, InvalidToken, MultiFernet
+from fastapi import HTTPException
 
 from .config import settings
 
@@ -29,6 +30,12 @@ def available() -> bool:
         return True
     except CryptoError:
         return False
+
+
+def require() -> None:
+    """For routes that store a secret: 503 with the fix when JARVIS_ENCRYPTION_KEY is not set (instead of failing half-way)."""
+    if not available():
+        raise HTTPException(503, "Brak JARVIS_ENCRYPTION_KEY w .env (uruchom `make encryption-key`) i zrestartuj aplikację.")
 
 
 def encrypt(plaintext: str) -> str:

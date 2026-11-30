@@ -3,6 +3,8 @@
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
+from app.timeutil import zone_or_utc
+
 from .models import Event
 
 PRODID = "-//Jarvis//Kalendarz//PL"
@@ -35,10 +37,8 @@ def _local_date(dt: datetime, tz: ZoneInfo) -> datetime:
 
 
 def render(events: list[Event], *, tz_name: str, now: datetime, host: str = "jarvis") -> str:
-    try:
-        tz = ZoneInfo(tz_name)
-    except Exception:  # noqa: BLE001 — unknown zone: fall back instead of failing the whole feed
-        tz, tz_name = ZoneInfo("UTC"), "UTC"
+    tz = zone_or_utc(tz_name)  # unknown zone: fall back instead of failing the whole feed
+    tz_name = tz.key
     lines = ["BEGIN:VCALENDAR", "VERSION:2.0", f"PRODID:{PRODID}", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
              "X-WR-CALNAME:Jarvis", f"X-WR-TIMEZONE:{tz_name}", "REFRESH-INTERVAL;VALUE=DURATION:PT1H",
              "X-PUBLISHED-TTL:PT1H"]

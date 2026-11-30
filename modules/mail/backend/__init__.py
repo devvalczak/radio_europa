@@ -51,11 +51,6 @@ def _get(db: Session, account_id: int) -> MailAccount:
     return acc
 
 
-def _need_crypto() -> None:
-    if not crypto.available():
-        raise HTTPException(503, "Brak JARVIS_ENCRYPTION_KEY w .env (uruchom `make encryption-key`) i zrestartuj aplikację.")
-
-
 def _test(body: AccountIn, password: str) -> None:
     """Fail fast with a readable reason when the settings do not work."""
     box = imap.connect(body.host, body.port, body.security, body.username, password, body.folder)
@@ -69,7 +64,7 @@ def list_accounts(db: Session = Depends(get_db)):
 
 @router.post("/accounts", status_code=201)
 def add_account(body: AccountIn, db: Session = Depends(get_db)):
-    _need_crypto()
+    crypto.require()
     if not body.password:
         raise HTTPException(422, "Podaj hasło aplikacji.")
     if db.scalar(select(func.count()).select_from(MailAccount)) >= MAX_ACCOUNTS:
@@ -92,7 +87,7 @@ def update_account(account_id: int, body: AccountIn, db: Session = Depends(get_d
     acc = _get(db, account_id)
     connection_changed = (body.host, body.port, body.security, body.username, body.folder) != (acc.host, acc.port, acc.security, acc.username, acc.folder)
     if body.password or connection_changed:
-        _need_crypto()
+        crypto.require()
         password = body.password or _stored_password(acc)
         try:
             _test(body, password)

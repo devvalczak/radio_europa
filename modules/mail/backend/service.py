@@ -10,7 +10,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app import crypto, links
-from app.sdk import ActionError, Ctx, Reminder
+from app.sdk import ActionError, Ctx, Reminder, ai_failed
 from app.timeutil import utcnow
 
 from . import imap
@@ -221,6 +221,4 @@ def summarize(ctx: Ctx) -> str:
     try:
         return ctx.ai(SYSTEM, "\n".join(lines), max_tokens=700)
     except AIError as exc:
-        limited = exc.code == "rate_limited"
-        raise ActionError(f"Streszczenie nie powiodło się: {exc.user_message()}", 429 if limited else 502,
-                          "ai_rate_limited" if limited else "ai_failed") from exc
+        raise ai_failed(exc) from exc

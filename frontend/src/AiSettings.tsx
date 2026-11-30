@@ -1,7 +1,7 @@
-import { api, ApiError } from "@jarvis/sdk";
-import { Button, confirmDialog, Dialog, ErrorText, Field, Muted, Skeleton, Switch, Tag, toast } from "@jarvis/ui";
-import { useCallback, useEffect, useState } from "react";
-import { errorText } from "./i18n";
+import { api, useLoad } from "@jarvis/sdk";
+import { Button, Card, CodeField, confirmDialog, Dialog, ErrorText, Field, LoadError, Muted, Skeleton, Switch, Tag, toast } from "@jarvis/ui";
+import { useState } from "react";
+import { apiError } from "./i18n";
 import { LocalModels } from "./LocalModels";
 
 // Ustawienia → AI: saved connections (provider + model + key + address), which function of the app uses which one,
@@ -29,13 +29,10 @@ interface Draft {
 }
 interface TestResult { ok: boolean; message: string; ms: number; tools: boolean | null }
 
-const msg = (e: unknown, fallback = "Nie udało się. Spróbuj ponownie.") =>
-  e instanceof ApiError ? (e.detail.includes(" ") ? e.detail : errorText(e.detail)) : fallback;
 const blank = (provider = "gemini"): Draft => ({ id: null, name: "", provider, model: "", base_url: "", api_key: "", locality: "", daily_limit: "", enabled: true, code: "" });
 
 export function AiSettings() {
-  const [ov, setOv] = useState<Overview | null>(null);
-  const [error, setError] = useState("");
+  const { data: ov, setData: setOv, failed, reload: load } = useLoad(() => api<Overview>("/system/ai"));
   const [draft, setDraft] = useState<Draft | null>(null);
   const [formError, setFormError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -45,23 +42,11 @@ export function AiSettings() {
   const [code, setCode] = useState("");
   const [codeError, setCodeError] = useState("");
 
-  const load = useCallback(() => {
-    setError("");
-    api<Overview>("/system/ai").then(setOv).catch(() => setError("Nie udało się wczytać ustawień AI."));
-  }, []);
-  useEffect(load, [load]);
-
-  if (error) return (
-    <section className="card stack">
-      <h2>Sztuczna inteligencja</h2>
-      <ErrorText>{error}</ErrorText>
-      <div><Button onClick={load}>Spróbuj ponownie</Button></div>
-    </section>
-  );
-  if (!ov) return <section className="card stack"><h2>Sztuczna inteligencja</h2><Skeleton lines={3} /></section>;
+  if (failed) return <Card title="Sztuczna inteligencja"><LoadError message="Nie udało się wczytać ustawień AI." onRetry={load} /></Card>;
+  if (!ov) return <Card title="Sztuczna inteligencja"><Skeleton lines={3} /></Card>;
 
   const all: Conn[] = [...(ov.env ? [ov.env] : []), ...ov.profiles];
-  const needsWord = ov.needs === "totp" ? "kod z aplikacji 2FA" : "hasło konta";
+  const codeLabel = `Potwierdź: ${ov.needs === "totp" ? "kod z aplikacji 2FA" : "hasło konta"}`;
 
   // --- routes ---------------------------------------------------------------------------------------------
   const saveRoutes = async (next: { default: Overview["default"]; uses: Record<string, { profile: string | null; fallback: string | null; local_only: boolean }> }) => {
@@ -69,7 +54,7 @@ export function AiSettings() {
       setOv(await api<Overview>("/system/ai/routes", { method: "PUT", body: next }));
       toast("Zapisano ustawienia AI");
     } catch (e) {
-      toast(msg(e), { tone: "error" });
+      toast(apiError(e), { tone: "error" });
       load();
     }
   };
@@ -100,7 +85,7 @@ export function AiSettings() {
       setModels(r.models);
       toast(`Znaleziono modeli: ${r.models.length}`);
     } catch (e) {
-      setFormError(msg(e));
+      setFormError(apiError(e));
     }
   };
 
@@ -125,7 +110,7 @@ export function AiSettings() {
       setDraft(null);
       load();
     } catch (e) {
-      setFormError(msg(e));
+      setFormError(apiError(e));
     } finally {
       setBusy(false);
     }
@@ -151,26 +136,18 @@ export function AiSettings() {
       const r = await api<TestResult>(`/system/ai/profiles/${c.id}/test`, { method: "POST", body: { tools } });
       setTests((t) => ({ ...t, [c.id]: r }));
     } catch (e) {
-      setTests((t) => ({ ...t, [c.id]: { ok: false, message: msg(e), ms: 0, tools: null } }));
+      setTests((t) => ({ ...t, [c.id]: { ok: false, message: apiError(e), ms: 0, tools: null } }));
     }
   };
 
   const provider = ov.providers.find((p) => p.id === draft?.provider);
-  const options = (extra?: string) => (
-    <>
-      <option value="">{extra ?? "Tak jak domyślne"}</option>
-      {all.map((c) => <option key={c.id} value={c.id}>{c.name} · {c.model}</option>)}
-    </>
-  );
+  const connOptions = (list: Conn[]) => list.map((c) => <option key={c.id} value={c.id}>{c.name} · {c.model}</option>);
 
   return (
     <>
       <LocalModels onChange={load} />
-      <section className="card stack" aria-labelledby="ai-conns">
-        <header className="row between">
-          <h2 id="ai-conns">Połączenia AI</h2>
-          <Button variant="primary" onClick={openNew} disabled={ov.profiles.length >= ov.max_profiles}>Dodaj połączenie</Button>
-        </header>
+      <Card title="Połączenia AI"
+        actions={<Button variant="primary" onClick={openNew} disabled={ov.profiles.length >= ov.max_profiles}>Dodaj połączenie</Button>}>
         {!ov.crypto_ok && (
           <p className="error">Klucze są szyfrowane w bazie, a klucz szyfrowania nie jest ustawiony. Uruchom <code>make encryption-key</code> i zrestartuj aplikację — bez tego nie da się zapisać klucza AI.</p>
         )}
@@ -217,32 +194,30 @@ export function AiSettings() {
             })}
           </ul>
         )}
-      </section>
+      </Card>
 
       {all.length > 0 && (
-        <section className="card stack" aria-labelledby="ai-default">
-          <h2 id="ai-default">Model dla całej aplikacji</h2>
+        <Card title="Model dla całej aplikacji">
           <p className="muted">Z tego połączenia korzystają wszystkie funkcje AI, dla których nie wybrano nic osobno. Zapasowe włącza się samo, gdy główne osiągnie limit dostawcy lub nie odpowiada.</p>
           <div className="row">
             <Field label="Domyślne połączenie">
               <select value={ov.default.profile ?? ""} onChange={(e) => setDefault({ profile: e.target.value || null })}>
                 <option value="">{ov.env ? "Z pliku .env" : "Brak"}</option>
-                {all.filter((c) => !c.env || ov.env).map((c) => <option key={c.id} value={c.id}>{c.name} · {c.model}</option>)}
+                {connOptions(all)}
               </select>
             </Field>
             <Field label="Zapasowe przy limicie">
               <select value={ov.default.fallback ?? ""} onChange={(e) => setDefault({ fallback: e.target.value || null })}>
                 <option value="">Brak zapasowego</option>
-                {all.filter((c) => c.id !== (ov.default.profile ?? "env")).map((c) => <option key={c.id} value={c.id}>{c.name} · {c.model}</option>)}
+                {connOptions(all.filter((c) => c.id !== (ov.default.profile ?? "env")))}
               </select>
             </Field>
           </div>
-        </section>
+        </Card>
       )}
 
       {all.length > 0 && (
-        <section className="card stack" aria-labelledby="ai-uses">
-          <h2 id="ai-uses">Osobno dla funkcji</h2>
+        <Card title="Osobno dla funkcji">
           <p className="muted">Tańszy, szybki model do prostych zadań i mocniejszy do rozmowy; poczta tylko na lokalnym modelu. Co nie ustawione, idzie na model domyślny.</p>
           <details>
             <summary>Pokaż ustawienia funkcji</summary>
@@ -253,12 +228,15 @@ export function AiSettings() {
                   <small className="muted">{u.description}</small>
                   <div className="row">
                     <Field label="Połączenie">
-                      <select value={u.profile ?? ""} onChange={(e) => setUse(u.key, { profile: e.target.value || null })}>{options()}</select>
+                      <select value={u.profile ?? ""} onChange={(e) => setUse(u.key, { profile: e.target.value || null })}>
+                        <option value="">Tak jak domyślne</option>
+                        {connOptions(all)}
+                      </select>
                     </Field>
                     <Field label="Zapasowe">
                       <select value={u.fallback ?? ""} onChange={(e) => setUse(u.key, { fallback: e.target.value || null })}>
                         <option value="">Tak jak domyślne</option>
-                        {all.filter((c) => c.id !== (u.profile ?? ov.default.profile ?? "env")).map((c) => <option key={c.id} value={c.id}>{c.name} · {c.model}</option>)}
+                        {connOptions(all.filter((c) => c.id !== (u.profile ?? ov.default.profile ?? "env")))}
                       </select>
                     </Field>
                   </div>
@@ -275,7 +253,7 @@ export function AiSettings() {
               ))}
             </ul>
           </details>
-        </section>
+        </Card>
       )}
 
       <Dialog open={draft !== null} onClose={() => setDraft(null)} title={draft?.id ? "Edytuj połączenie" : "Dodaj połączenie"}
@@ -324,10 +302,7 @@ export function AiSettings() {
               </div>
             </details>
             {secretChange && (
-              <Field label={`Potwierdź: ${needsWord}`}>
-                <input type={ov.needs === "totp" ? "text" : "password"} inputMode={ov.needs === "totp" ? "numeric" : undefined} autoComplete="one-time-code"
-                  value={draft.code} onChange={(e) => setDraft({ ...draft, code: e.target.value })} />
-              </Field>
+              <CodeField needs={ov.needs} label={codeLabel} value={draft.code} onChange={(v) => setDraft({ ...draft, code: v })} />
             )}
             <ErrorText>{formError}</ErrorText>
           </form>
@@ -337,13 +312,11 @@ export function AiSettings() {
       <Dialog open={askCode !== null} onClose={() => setAskCode(null)} title={askCode?.title ?? ""}
         actions={<>
           <Button variant="danger" disabled={!code.trim()} onClick={async () => {
-            try { await askCode?.run(code); setAskCode(null); } catch (e) { setCodeError(msg(e)); }
+            try { await askCode?.run(code); setAskCode(null); } catch (e) { setCodeError(apiError(e)); }
           }}>Potwierdź</Button>
           <Button variant="ghost" onClick={() => setAskCode(null)}>Anuluj</Button>
         </>}>
-        <Field label={`Potwierdź: ${needsWord}`}>
-          <input autoFocus type={ov.needs === "totp" ? "text" : "password"} autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} />
-        </Field>
+        <CodeField needs={ov.needs} label={codeLabel} value={code} onChange={setCode} autoFocus />
         <ErrorText>{codeError}</ErrorText>
       </Dialog>
     </>

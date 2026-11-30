@@ -1,4 +1,4 @@
-import { type ComponentType, useEffect, useState } from "react";
+import { type ComponentType, useCallback, useEffect, useRef, useState } from "react";
 
 /**
  * What a frontend module (modules/<id>/frontend/index.tsx) exports as default.
@@ -28,6 +28,38 @@ export class ApiError extends Error {
   ) {
     super(info || detail);
   }
+}
+
+/** What to show for a failed request: the server's own message, else a readable `detail`, else (for a bare code) `explain(code)`;
+ *  `fallback` when it was not an API error at all (no network). One place, so every screen words errors the same way. */
+export const errorMessage = (e: unknown, fallback: string, explain: (code: string) => string = (c) => c): string =>
+  e instanceof ApiError ? e.info || (e.detail.includes(" ") ? e.detail : explain(e.detail)) || fallback : fallback;
+
+/** Only the server's own sentence (`info`), else `fallback`: for forms where a raw error code must never reach the user. */
+export const errorInfo = (e: unknown, fallback: string): string => (e instanceof ApiError && e.info ? e.info : fallback);
+
+/** "Nie udało się zapisać (powód)": a module's own sentence plus the server's reason when there is one. */
+export const errorWithDetail = (base: string, e: unknown): string => {
+  const why = e instanceof ApiError ? e.info || e.detail : "";
+  return why ? `${base} (${why})` : base;
+};
+
+/** The viewer's IANA time zone (what the API wants in `tz` fields). */
+export const browserTz = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+
+/** Load once on mount and again on `reload()` (retry buttons, after a change). `error` is set after a failed load until the next
+ *  success; `setData` is for updates that already carry the new state (a PUT answer). The fetcher may change between renders. */
+export function useLoad<T>(fetcher: () => Promise<T>) {
+  const latest = useRef(fetcher);
+  latest.current = fetcher;
+  const [data, setData] = useState<T | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const reload = useCallback(() => {
+    setError(null);
+    latest.current().then(setData, (e) => setError(e ?? new Error("load failed")));
+  }, []);
+  useEffect(reload, [reload]);
+  return { data, setData, error, failed: error !== null, reload };
 }
 
 /** Tell the dashboard (and anyone listening) that a module's data changed: its tiles reload. */
@@ -208,6 +240,19 @@ export function useHashParam(name: string): string | null {
   return value;
 }
 
+/** Deep link from search, links and notifications (`#/<module>?id=5`) for modules that fetch the item by id: loads it once, clears the
+ *  parameters (a reload must not reopen it) and hands it to `open`; `onMissing` when it no longer exists. */
+export function useDeepLink<T>(load: (id: string) => Promise<T>, open: (item: T) => void, onMissing: () => void, param = "id") {
+  const deep = useHashParam(param);
+  const latest = useRef({ load, open, onMissing });
+  latest.current = { load, open, onMissing };
+  useEffect(() => {
+    if (!deep) return;
+    clearHashParams();
+    latest.current.load(deep).then((x) => latest.current.open(x), () => latest.current.onMissing());
+  }, [deep]);
+}
+
 /** Drop the parameters from the hash once the page has used them (so a reload does not reopen the item). */
 export const clearHashParams = () => {
   const [route] = window.location.hash.split("?");
@@ -218,6 +263,15 @@ export const clearHashParams = () => {
 /* --- dates: one place for how the app writes times (always the viewer's zone, Polish) ----------------------- */
 export const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 export const hhmm = (iso: string) => new Date(iso).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" });
-/** "27 lis, 11:00" (date only for all-day items). */
-export const formatWhen = (iso?: string | null, allDay = false) =>
-  iso ? new Date(iso).toLocaleString("pl-PL", allDay ? { day: "numeric", month: "short" } : { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+/** "27 lis, 11:00" (date only for all-day items); `weekday` adds the day name: "pt., 27 lis, 11:00". */
+export const formatWhen = (iso?: string | null, allDay = false, weekday = false) =>
+  iso ? new Date(iso).toLocaleString("pl-PL", { ...(weekday ? { weekday: "short" } : {}), day: "numeric", month: "short", ...(allDay ? {} : { hour: "2-digit", minute: "2-digit" }) }) : "";
+/** Full date and time: "medium" = "27 lis 2026, 11:00", "short" = "27.11.2026, 11:00". Empty for a missing value. */
+export const formatDateTime = (iso?: string | null, style: "medium" | "short" = "medium") =>
+  iso ? new Date(iso).toLocaleString("pl-PL", { dateStyle: style, timeStyle: "short" }) : "";
+/** "piątek, 27 listopada, 11:00" (without the hour for all-day items): how the assistant and quick-add read a time back. */
+export const formatDayTime = (iso: string, allDay = false) =>
+  new Date(iso).toLocaleString("pl-PL", { weekday: "long", day: "numeric", month: "long", ...(allDay ? {} : { hour: "2-digit", minute: "2-digit" }) });
+/** A day for headings: "long" = "piątek, 27 listopada", "monthYear" = "listopad 2026". */
+export const formatDay = (d: Date | string, variant: "long" | "monthYear" = "long") =>
+  new Date(d).toLocaleDateString("pl-PL", variant === "long" ? { weekday: "long", day: "numeric", month: "long" } : { month: "long", year: "numeric" });

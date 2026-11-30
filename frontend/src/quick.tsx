@@ -1,4 +1,4 @@
-import { api, ApiError, itemType, notifyChanged, type QuickOpts } from "@jarvis/sdk";
+import { api, ApiError, browserTz, itemType, notifyChanged, type QuickOpts } from "@jarvis/sdk";
 import { Button, Dialog, ErrorBoundary, ErrorText, Field, MarkdownEditor, Switch, autofillTask, toast } from "@jarvis/ui";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { t } from "./i18n";
@@ -69,7 +69,7 @@ function toInput(q: QuickAction, values: Values): Record<string, unknown> {
     else if (f.type === "array") out[f.name] = String(v).split(",").map((x) => x.trim()).filter(Boolean);
     else out[f.name] = String(v).trim();
   }
-  if (q.auto.includes("tz")) out.tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (q.auto.includes("tz")) out.tz = browserTz();
   return out;
 }
 

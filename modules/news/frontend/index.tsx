@@ -1,4 +1,4 @@
-import { ApiError, clearHashParams, createT, moduleApi, ModuleDef, useHashParam } from "@jarvis/sdk";
+import { ApiError, clearHashParams, formatWhen, createT, moduleApi, ModuleDef, useHashParam } from "@jarvis/sdk";
 import { Button, Card, CreateFrom, ErrorText, Muted, PageTitle, Row, toast } from "@jarvis/ui";
 import { useCallback, useEffect, useState } from "react";
 import pl from "../locales/pl.json";
@@ -23,7 +23,6 @@ interface DigestState {
 
 const t = createT(pl);
 const api = moduleApi("news");
-const when = (iso: string) => new Date(iso).toLocaleString("pl-PL", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 function Page() {
   const [feeds, setFeeds] = useState<Feed[]>([]);
@@ -84,7 +83,7 @@ function Page() {
         {digest?.digest ? (
           <>
             <p style={{ whiteSpace: "pre-line", margin: 0 }}>{digest.digest.text}</p>
-            <small className="muted">{t("generated")}: {when(digest.digest.created_at)} ({digest.digest.article_count} {t("articles").toLowerCase()})</small>
+            <small className="muted">{t("generated")}: {formatWhen(digest.digest.created_at)} ({digest.digest.article_count} {t("articles").toLowerCase()})</small>
           </>
         ) : (
           <Muted>{digest && !digest.ai_configured ? t("aiOff") : t("noDigest")}</Muted>
@@ -115,7 +114,7 @@ function Page() {
             <li key={a.id} id={`article-${a.id}`} className={marked === a.id ? "marked" : ""}>
               <span className="grow">
                 {a.link ? <a href={a.link} target="_blank" rel="noopener noreferrer">{a.title}</a> : a.title}
-                <small className="muted block">{a.source} · {when(a.published)}</small>
+                <small className="muted block">{a.source} · {formatWhen(a.published)}</small>
               </span>
               {/* e.g. a task "Przeczytać: …" linked back to the article (what can be created comes from the manifests) */}
               <CreateFrom itemRef={`news:${a.id}`} title={a.title} text={a.link ?? ""} />

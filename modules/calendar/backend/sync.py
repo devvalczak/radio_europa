@@ -15,7 +15,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app import crypto, links
-from app.timeutil import utcnow
+from app.timeutil import utcnow, zone_or_utc
 
 from . import caldav
 from .models import CalendarPendingDelete, CalendarSource, Event
@@ -26,10 +26,7 @@ WINDOW_FUTURE = timedelta(days=366)
 
 
 def _tz(src: CalendarSource) -> ZoneInfo:
-    try:
-        return ZoneInfo(src.tz)
-    except Exception:  # noqa: BLE001
-        return ZoneInfo("UTC")
+    return zone_or_utc(src.tz)
 
 
 def credentials(src: CalendarSource) -> tuple[str, tuple[str, str] | None]:

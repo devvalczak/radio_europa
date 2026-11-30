@@ -1,3 +1,5 @@
+import { errorMessage } from "./sdk";
+
 const pl = {
   appName: "Jarvis",
   tagline: "osobisty asystent",
@@ -285,3 +287,5 @@ const pl = {
 
 export const t = pl;
 export const errorText = (detail: string) => pl.errors[detail] ?? `Błąd: ${detail}`;
+/** Text for a failed request on core screens (Ustawienia, kopie, AI): server message, known error codes in Polish, else a generic line. */
+export const apiError = (e: unknown, fallback = "Nie udało się. Sprawdź połączenie i spróbuj ponownie.") => errorMessage(e, fallback, errorText);

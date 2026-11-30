@@ -32,7 +32,7 @@ if TYPE_CHECKING:
 __all__ = [
     "AgendaItem",
     "Module", "Ctx", "ActionError", "Reminder", "ListBlock", "ListItem", "StatBlock", "TextBlock",
-    "ProgressBlock", "ButtonsBlock", "ButtonSpec", "WidgetOpts", "Check", "text_match",
+    "ProgressBlock", "ButtonsBlock", "ButtonSpec", "WidgetOpts", "Check", "text_match", "ai_failed",
 ]
 
 # Fields a quick-action form fills in by itself (the shell sends the browser's values), so a quick action
@@ -80,6 +80,12 @@ class ActionError(Exception):
     def __init__(self, message: str, status: int = 400, code: str = "action_failed"):
         super().__init__(message)
         self.status, self.code = status, code
+
+
+def ai_failed(exc: "_ai.AIError", what: str = "Streszczenie") -> ActionError:
+    """The error an action raises when its AI call failed: 429 for a rate limit (no retry loop), 502 otherwise, in Polish."""
+    limited = exc.code == "rate_limited"
+    return ActionError(f"{what} nie powiodło się: {exc.user_message()}", 429 if limited else 502, "ai_rate_limited" if limited else "ai_failed")
 
 
 class Module:

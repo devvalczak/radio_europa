@@ -1,5 +1,5 @@
 import { ApiError, createT, moduleApi, ModuleDef } from "@jarvis/sdk";
-import { Button, Card, Dialog, ErrorText, Field, Muted, PageTitle, Row, Tag, Terminal, confirmDialog, toast } from "@jarvis/ui";
+import { Button, Card, CloseButton, CodeField, Dialog, ErrorText, Field, Muted, PageTitle, Row, Tag, Terminal, confirmDialog, toast } from "@jarvis/ui";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import pl from "../locales/pl.json";
 
@@ -76,10 +76,7 @@ function ConnectDialog({ host, onClose, onReady }: { host: Host; onClose: () => 
     <Dialog open onClose={onClose} title={t("connectTo", { label: host.label })}>
       <form className="stack" onSubmit={submit}>
         <Muted>{needs === "password" ? t("needPassword") : t("needTotp")}</Muted>
-        <Field label={needs === "password" ? t("accountPassword") : t("totpCode")}>
-          <input autoFocus type={needs === "password" ? "password" : "text"} inputMode={needs === "password" ? undefined : "numeric"}
-            autoComplete={needs === "password" ? "current-password" : "one-time-code"} value={code} onChange={(e) => setCode(e.target.value)} required />
-        </Field>
+        <CodeField needs={needs ?? "totp"} label={needs === "password" ? t("accountPassword") : t("totpCode")} value={code} onChange={setCode} autoFocus required />
         <ErrorText>{error}</ErrorText>
         <Row>
           <Button type="submit" variant="primary" disabled={busy || !code}>{t("connect")}</Button>
@@ -242,7 +239,7 @@ function Page() {
             {sessions.map((s) => (
               <div key={s.key} className={`ssh-tab ${s.key === active ? "on" : ""} ${s.ended ? "ended" : ""}`}>
                 <button className="bare" role="tab" aria-selected={s.key === active} onClick={() => setActive(s.key)}>{s.host.label}</button>
-                <button className="bare ssh-tab-x" aria-label={t("closeSession", { label: s.host.label })} onClick={() => closeSession(s.key)}>✕</button>
+                <CloseButton className="ssh-tab-x" aria-label={t("closeSession", { label: s.host.label })} onClick={() => closeSession(s.key)} />
               </div>
             ))}
           </div>

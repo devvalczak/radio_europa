@@ -13,6 +13,7 @@ import ipaddress
 import logging
 import re
 from collections.abc import Callable
+from contextlib import contextmanager
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
@@ -209,6 +210,18 @@ class Result:
     fallback: bool  # answered by the fallback connection
 
 
+@contextmanager
+def _session(db: Session | None):
+    """The caller's session, or a short-lived one of our own that is closed afterwards."""
+    own = db is None
+    session = SessionLocal() if own else db
+    try:
+        yield session
+    finally:
+        if own:
+            session.close()
+
+
 def run(use: str, fn: Callable[[Profile], object], db: Session | None = None) -> Result:
     """Calls `fn(profile)` on the connections of this function in order. A limit or an outage moves on to the fallback;
     a rejected key or a blocked answer does not. Usage is counted per connection and function."""
@@ -250,16 +263,12 @@ _PROBLEMS = {  # exception messages (English, for logs); the Polish text for peo
 
 def configured(use: str = DEFAULT, db: Session | None = None) -> bool:
     """Is there a connection this function could use right now (private mode and the daily limit included)?"""
-    own = db is None
-    session = SessionLocal() if own else db
     try:
-        return bool(resolve(use, session).profiles)
+        with _session(db) as session:
+            return bool(resolve(use, session).profiles)
     except Exception:  # noqa: BLE001 — a broken settings table must not take the page down
         log.warning("AI settings could not be read", exc_info=True)
         return False
-    finally:
-        if own:
-            session.close()
 
 
 def describe(use: str = DEFAULT, db: Session | None = None) -> dict:
@@ -270,9 +279,7 @@ def describe(use: str = DEFAULT, db: Session | None = None) -> dict:
 
 def details(use: str = DEFAULT, db: Session | None = None) -> dict:
     """`describe` plus the connection's name and locality, the fallback and, when nothing can be used, why (`problem`)."""
-    own = db is None
-    session = SessionLocal() if own else db
-    try:
+    with _session(db) as session:
         route = resolve(use, session)
         p = route.profiles[0] if route.profiles else None
         if p is None:
@@ -282,9 +289,6 @@ def details(use: str = DEFAULT, db: Session | None = None) -> dict:
                                                          "problem": route.problem, "fallback": None}
         return {"configured": True, "provider": p.provider, "model": p.model, "host": p.host(), "name": p.name, "locality": p.locality,
                 "problem": "", "fallback": route.profiles[1].name if len(route.profiles) > 1 else None}
-    finally:
-        if own:
-            session.close()
 
 
 def _retry_after(resp: httpx.Response) -> int | None:

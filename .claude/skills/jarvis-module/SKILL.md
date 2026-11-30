@@ -111,6 +111,7 @@ wszystkich modułów (autogenerate bez nich pominie moduł i wygeneruje `drop_ta
   `PageTitle`, `Muted`, `ErrorText`, `Tag`, `Tabs`, `Switch`, `Dialog`) i `moduleApi("<id>")` z `@jarvis/sdk`; teksty przez `createT(pl)`.
 - **Wygląd według skilla `jarvis-design`:** tylko tokeny motywu (`var(--…)`), żadnych zakodowanych kolorów; strona ma działać
   we wszystkich motywach z `frontend/public/themes/index.json` (jasnych, ciemnych, monospace, wysokim kontraście) i na telefonie.
+- **Bez duplikacji:** przed napisaniem elementu UI, formatowania daty, obsługi błędu, deep linku czy walidacji sprawdź wspólne klocki z `CLAUDE.md` → „Bez duplikacji” (`CodeField`, `LoadError`, `CloseButton`, `StatusMark`, `useLoad`, `useDeepLink`, `formatWhen`/`formatDateTime`, `errorMessage`, `browserTz`; backend: `app.timeutil.Zone`, `verify_second_factor`, `ai_failed`). Brakuje klocka? Dodaj go do `@jarvis/ui`/`@jarvis/sdk`/`app.sdk` i użyj, zamiast kopiować kod z innego modułu; na koniec `make dup`.
 - Wszystkie widoczne teksty w `locales/pl.json` (po polsku), nie w JSX.
 - Nowa biblioteka npm: dodaj do `frontend/package.json` **oraz** alias w `frontend/vite.config.ts` i ścieżkę w `tsconfig.json`
   (moduły leżą poza `frontend/`, więc nie widzą jego `node_modules` bez aliasu). Unikaj nowych zależności, jeśli się da.

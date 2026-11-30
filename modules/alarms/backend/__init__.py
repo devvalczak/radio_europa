@@ -1,6 +1,5 @@
 import re
 from datetime import datetime, timedelta
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
@@ -10,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.db import get_db
 from app.sdk import (ActionError, AgendaItem, ButtonSpec, ButtonsBlock, Check, Ctx, ListBlock, ListItem, Module, Reminder, TextBlock, WidgetOpts,
                      text_match)
-from app.timeutil import iso_z, to_utc_naive, utcnow
+from app.timeutil import Zone, iso_z, to_utc_naive, utcnow
 
 from . import schedule
 from .models import Alarm
@@ -27,7 +26,7 @@ class AlarmIn(BaseModel):
     label: str = Field(default="", max_length=100)
     time: str = Field(description="HH:MM, 24h, in the zone given by tz", json_schema_extra={"format": "time"})
     days: list[int] = Field(default_factory=list, max_length=7)
-    tz: str = Field(max_length=64)
+    tz: Zone = Field(max_length=64)
     enabled: bool = True
 
     @field_validator("time")
@@ -43,15 +42,6 @@ class AlarmIn(BaseModel):
         if any(d < 1 or d > 7 for d in v):
             raise ValueError("days are 1 (Monday) to 7 (Sunday)")
         return sorted(set(v))
-
-    @field_validator("tz")
-    @classmethod
-    def _tz(cls, v: str) -> str:
-        try:
-            ZoneInfo(v)
-        except (ZoneInfoNotFoundError, ValueError, OSError) as exc:
-            raise ValueError("unknown time zone") from exc
-        return v
 
 
 def _out(a: Alarm, now: datetime | None = None) -> dict:

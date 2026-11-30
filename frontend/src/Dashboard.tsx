@@ -1,5 +1,5 @@
-import { api, openQuick } from "@jarvis/sdk";
-import { Button, Card, Dialog, ErrorBoundary, Kbd, Menu, MenuEntry, ModuleIcon, PageTitle, Skeleton, Tag, toast } from "@jarvis/ui";
+import { api, formatDay, hhmm, openQuick } from "@jarvis/sdk";
+import { Button, Card, Dialog, ErrorBoundary, Kbd, LoadError, Menu, MenuEntry, ModuleIcon, PageTitle, Skeleton, Tag, toast } from "@jarvis/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BlockData, Blocks } from "./Blocks";
 import { t } from "./i18n";
@@ -39,7 +39,7 @@ function ago(iso: string | null, now: number): string {
   const min = Math.round((now - new Date(iso).getTime()) / 60000);
   if (min < 1) return t.dash.justNow;
   if (min < 60) return t.dash.minAgo.replace("{n}", String(min));
-  return new Date(iso).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" });
+  return hhmm(iso);
 }
 
 function useNow(ms = 30000) {
@@ -99,10 +99,7 @@ function Tile({ entry, item, editing, menu, dragProps }: {
       <div className="tile-body">
         <ErrorBoundary compact resetKey={updated}>
         {Custom ? <Custom /> : failed ? (
-          <div className="tile-error">
-            <p className="muted">{t.widgetFailed}</p>
-            <Button onClick={load}>{t.dash.retry}</Button>
-          </div>
+          <LoadError className="tile-error" message={t.widgetFailed} onRetry={load} retryLabel={t.dash.retry} />
         ) : blocks ? <Blocks blocks={blocks} onChanged={load} /> : <Skeleton lines={item.size === "1x1" ? 2 : 3} />}
         </ErrorBoundary>
       </div>
@@ -269,7 +266,7 @@ export function Dashboard({ totpEnabled = true }: { totpEnabled?: boolean }) {
   return (
     <>
       <PageTitle
-        sub={`${greeting} · ${new Date().toLocaleDateString("pl-PL", { weekday: "long", day: "numeric", month: "long" })}`}
+        sub={`${greeting} · ${formatDay(new Date())}`}
         actions={
           editing ? (
             <>

@@ -1,5 +1,5 @@
-import { ApiError, clearHashParams, createT, moduleApi, ModuleDef, notifyChanged, useHashParam } from "@jarvis/sdk";
-import { Button, Card, Dialog, ErrorText, Field, ItemTags, Muted, PageTitle, RelatedPanel, Skeleton, Switch, Tabs, Tag, autofillTask, toast } from "@jarvis/ui";
+import { browserTz, errorWithDetail, formatWhen, hhmm, createT, moduleApi, ModuleDef, notifyChanged, useDeepLink } from "@jarvis/sdk";
+import { Button, Card, Dialog, ErrorText, Field, ItemTags, LoadError, Muted, PageTitle, RelatedPanel, Skeleton, Switch, Tabs, Tag, autofillTask, toast } from "@jarvis/ui";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import pl from "../locales/pl.json";
 
@@ -64,7 +64,7 @@ function toBody(d: Draft) {
   return { title: d.title, notes: d.notes, due, all_day: d.hasDue && d.allDay, priority: d.priority,
     duration_minutes: d.duration ? Number(d.duration) : null,
     remind_minutes: d.remind === "" ? null : Number(d.remind),
-    repeat: d.hasDue && d.repeat ? d.repeat : null, tz: Intl.DateTimeFormat().resolvedOptions().timeZone };
+    repeat: d.hasDue && d.repeat ? d.repeat : null, tz: browserTz() };
 }
 
 const durText = (m: number) => (m % 60 === 0 ? `${m / 60} h` : m > 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`);
@@ -78,10 +78,9 @@ function fmtDue(x: Task): string {
     new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime()) / 86400_000);
   const day = days === 0 ? "dziś" : days === 1 ? "jutro" : days === -1 ? "wczoraj"
     : d.toLocaleDateString("pl-PL", { weekday: "short", day: "numeric", month: "short" });
-  return x.all_day ? day : `${day} ${d.toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" })}`;
+  return x.all_day ? day : `${day} ${hhmm(x.due)}`;
 }
 
-const errMsg = (e: unknown) => (e instanceof ApiError ? `${t("saveFailed")} (${e.info || e.detail})` : t("saveFailed"));
 
 function Page() {
   const [tab, setTab] = useState<"open" | "done">("open");
@@ -105,18 +104,15 @@ function Page() {
   useEffect(load, [load]);
 
   // deep link from search: #/tasks?id=5 opens it for editing
-  const deep = useHashParam("id");
-  useEffect(() => {
-    if (!deep) return;
-    clearHashParams();
-    api.get<Task>(`/${deep}`)
-      .then((x) => {
-        setFormError("");
-        setTab(x.done ? "done" : "open");
-        setDraft(toDraft(x));
-      })
-      .catch(() => toast(t("notFound"), { tone: "error" }));
-  }, [deep]);
+  useDeepLink(
+    (id) => api.get<Task>(`/${id}`),
+    (x) => {
+      setFormError("");
+      setTab(x.done ? "done" : "open");
+      setDraft(toDraft(x));
+    },
+    () => toast(t("notFound"), { tone: "error" }),
+  );
 
   const changed = () => {
     notifyChanged("tasks");
@@ -134,7 +130,7 @@ function Page() {
       changed();
       void autofillTask(made.id, changed); // AI (if configured) suggests a priority and a length
     } catch (err) {
-      toast(errMsg(err), { tone: "error" });
+      toast(errorWithDetail(t("saveFailed"), err), { tone: "error" });
     }
   };
 
@@ -145,7 +141,7 @@ function Page() {
       else toast(t("reopened"));
       changed();
     } catch (err) {
-      toast(errMsg(err), { tone: "error" });
+      toast(errorWithDetail(t("saveFailed"), err), { tone: "error" });
     }
   };
 
@@ -159,7 +155,7 @@ function Page() {
       setDraft(null);
       changed();
     } catch (err) {
-      setFormError(errMsg(err));
+      setFormError(errorWithDetail(t("saveFailed"), err));
     }
   };
 
@@ -172,7 +168,7 @@ function Page() {
       changed();
       toast(t("deleted"), { action: { label: t("undo"), run: () => api.post("", body).then(changed) } });
     } catch (err) {
-      setFormError(errMsg(err));
+      setFormError(errorWithDetail(t("saveFailed"), err));
     }
   };
 
@@ -183,7 +179,7 @@ function Page() {
       toast(t("cleared", { n: done?.length ?? 0 }));
       changed();
     } catch (err) {
-      toast(errMsg(err), { tone: "error" });
+      toast(errorWithDetail(t("saveFailed"), err), { tone: "error" });
     }
   };
 
@@ -206,10 +202,7 @@ function Page() {
           items={[{ value: "open", label: t("tabOpen", { n: open?.length ?? 0 }) }, { value: "done", label: t("tabDone") }]} />
 
         {error ? (
-          <>
-            <ErrorText>{error}</ErrorText>
-            <div className="row"><Button onClick={load}>{t("retry")}</Button></div>
-          </>
+          <LoadError message={error} onRetry={load} retryLabel={t("retry")} />
         ) : list === null ? (
           <Skeleton lines={4} />
         ) : list.length === 0 ? (
@@ -224,7 +217,7 @@ function Page() {
                   <span className="task-title">{x.title}</span>
                   <span className="task-meta">
                     {x.done && x.done_at ? (
-                      <span className="muted">{t("doneAt", { when: new Date(x.done_at).toLocaleDateString("pl-PL", { day: "numeric", month: "short" }) })}</span>
+                      <span className="muted">{t("doneAt", { when: formatWhen(x.done_at, true) })}</span>
                     ) : (
                       <span className={x.overdue ? "task-overdue" : "muted"}>{x.overdue ? `${t("overdue")} · ` : ""}{fmtDue(x)}</span>
                     )}

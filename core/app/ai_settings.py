@@ -22,6 +22,7 @@ from .ai_uses import DEFAULT, USES
 from .auth import require_user
 from .db import get_db
 from .models import AiProfile, AiRoute, AiUsage, User
+from .security import second_factor_error, second_factor_kind
 from .system_api import _audit, require_second_factor
 
 log = logging.getLogger("jarvis.ai")
@@ -99,7 +100,7 @@ def overview(user: User = Depends(require_user), db: Session = Depends(get_db)):
     return {
         # kept for older callers (Settings, dashboard tile): the app-wide default
         "configured": d["configured"], "provider": d["provider"], "model": d["model"], "host": d["host"],
-        "crypto_ok": crypto.available(), "needs": "totp" if user.totp_enabled else "password",
+        "crypto_ok": crypto.available(), "needs": second_factor_kind(user),
         "providers": PROVIDER_INFO, "max_profiles": MAX_PROFILES,
         "env": _env_out(used), "profiles": [_profile_out(r, used) for r in rows],
         "default": {"profile": _ref(default.profile_id) if default else None, "fallback": _ref(default.fallback_id) if default else None},
@@ -199,7 +200,7 @@ def update_profile(ref: str, body: ProfilePatch, user: User = Depends(require_us
         or (body.provider is not None and body.provider != row.provider)
     if secret_change:
         if not body.code:
-            raise HTTPException(401, "invalid_totp" if user.totp_enabled else "invalid_credentials")
+            raise HTTPException(401, second_factor_error(user))
         require_second_factor(user, body.code, db, scope="ai", action="system.ai.profile.update", data={"id": row.id})
     if body.name is not None:
         row.name = body.name.strip()

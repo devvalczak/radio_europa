@@ -48,6 +48,17 @@ używają SQLite w pamięci i uruchamiają prawdziwe migracje Alembic.
   (`core/app/registry.py`, `GET /api/hub/registry`, `useRegistry()`/`itemType()` w SDK). **Nie dopisuj nazw modułów** do rdzenia ani UI
   (etykiety, listy `?id=`, domyślny pulpit, prompt asystenta, funkcje AI, sekcje briefu): dodaj deklarację w manifeście. Szczegóły:
   `docs/MODULE_CONTRACT.md` → „Integracja z resztą aplikacji”.
+- **Bez duplikacji (DRY) — obowiązuje zawsze.** Zanim napiszesz komponent, helper, walidator, blok JSX/SQL albo logikę bezpieczeństwa, **poszukaj istniejącego**
+  (`grep`, lista niżej). Powtórzenie w drugim miejscu = wyciągnij wspólny element *teraz* (nie „przy okazji kiedyś”) i podmień **wszystkie** użycia;
+  nowy powtarzalny element UI od razu jako komponent w `@jarvis/ui`, a nie klasa CSS/JSX w jednej stronie. Nie kopiuj kawałka kodu, żeby „tylko trochę zmienić”:
+  dodaj parametr. Po większej zmianie uruchom `make dup` (`scripts/dup_scan.py`) i usuń powtórzenia, które wprowadziłeś. Wspólne klocki (rozszerzaj je, nie omijaj):
+  - UI `@jarvis/ui`: `Card` (nagłówek + akcje; nie surowy `<section className="card">`), `Button`, `Field`, `CodeField` (kod 2FA/hasło), `Dialog`, `Switch`, `Tabs`, `Tag`,
+    `StatusMark`, `CloseButton`/`CloseIcon`, `LoadError` (błąd wczytania + ponów), `Skeleton`, `toast`, `confirmDialog`, `RelatedPanel`/`TagEditor`.
+  - SDK `@jarvis/sdk`: błędy `errorMessage`/`errorInfo`/`errorWithDetail` (rdzeń: `apiError` w `i18n.ts`), strefa `browserTz()`, daty `formatWhen`/`formatDateTime`/`formatDay`/
+    `formatDayTime`/`hhmm` (nie wołaj `toLocale*`/`Intl.DateTimeFormat` w stronach), ładowanie `useLoad`, deep link `useDeepLink`/`useHashParam`.
+  - Backend: świeży 2FA `app.security.verify_second_factor`/`second_factor_kind`; strefy czasu `app.timeutil` (`Zone` w modelach, `zone`, `zone_or_422`, `zone_or_utc`);
+    moduły działające `hub.running`/`hub.running_ids`; klucz szyfrowania `crypto.require()`; błąd AI w akcji `app.sdk.ai_failed`; czytanie odpowiedzi z limitem `http._read_capped`.
+  Szkielety typu „ładowanie → błąd → pusty stan → lista” i podobne warianty tego samego dialogu to też duplikacja: złóż z istniejących klocków albo dodaj klocek.
 - **Nowe moduły pisz przez skill `jarvis-module`** (`.claude/skills/jarvis-module/`), zaczynając od `make new-module`.
 - **Schemat bazy tylko przez migracje.** Brak `create_all`. Po zmianie modeli `make migration`, plik z
   `core/migrations/versions/` idzie do commita. Test `test_models_and_migrations_agree` pilnuje tego.
@@ -66,7 +77,7 @@ używają SQLite w pamięci i uruchamiają prawdziwe migracje Alembic.
   Motywy zmieniają nie tylko kolory, ale i kształt UI (fonty nagłówków, przyciski `soft/outline/pill/bracket/notched`, karty,
   menu, nagłówki stron) — dlatego moduły nie stylizują przycisków/kart/nagłówków same, tylko używają `PageTitle`, `Card`, `Button`.
   Tylko tokeny motywu (`var(--…)`), zero zakodowanych kolorów/fontów; interaktywne elementy z `@jarvis/ui` (Radix pod spodem:
-  `Tabs`, `Switch`, `Dialog`), moduły nie importują `@radix-ui/*`. Znaki statusu (ok/ostrzeżenie/błąd/info) tylko przez `StatusMark` z `@jarvis/ui` — nie znakami tekstowymi ✓ ! ✕ (nie leżą pośrodku kółka); nowy powtarzalny element UI od razu jako komponent w `@jarvis/ui`, nie klasa CSS w jednej stronie. Szczegóły, walidator kontrastu i zrzuty
+  `Tabs`, `Switch`, `Dialog`), moduły nie importują `@radix-ui/*`. Znaki statusu i ✕ tylko przez `StatusMark` / `CloseButton` z `@jarvis/ui`, nie znakami tekstowymi ✓ ! ✕ (nie leżą pośrodku). Szczegóły, walidator kontrastu i zrzuty
   (`frontend/scripts/theme-shots.mjs`): **skill `jarvis-design`**. Plugin Claude Code `frontend-design` (jeśli włączony)
   służy do pomysłów, ale reguły `jarvis-design` mają pierwszeństwo. Nowy motyw musi przejść `npm run check:themes` (część buildu).
 - **Pulpit ma być zrozumiały bez instrukcji:** widget ma `description`, sensowne `views`, treść zależną od rozmiaru (`WidgetOpts`)

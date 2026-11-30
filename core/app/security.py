@@ -1,7 +1,10 @@
 import time
+from collections.abc import Callable
 
+import pyotp
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
+from fastapi import HTTPException
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 
 from .config import settings
@@ -62,3 +65,28 @@ class LoginLimiter:
 
 
 limiter = LoginLimiter()
+
+
+def second_factor_kind(user) -> str:
+    """What the user must type for a sensitive action: a TOTP code, or the account password while 2FA is off."""
+    return "totp" if user.totp_enabled else "password"
+
+
+def second_factor_error(user) -> str:
+    return "invalid_totp" if user.totp_enabled else "invalid_credentials"
+
+
+def verify_second_factor(user, code: str, *, scope: str, on_fail: Callable[[], None] | None = None) -> None:
+    """The one check behind every "fresh 2FA" prompt (settings, backups, AI keys, SSH). Failures are counted per `scope` and
+    lock after a few (429); a wrong code calls `on_fail` (audit) and raises 401. Returns when the code is right."""
+    key = f"{scope}:{user.id}"
+    if limiter.locked(key):
+        raise HTTPException(429, "too_many_attempts")
+    ok = (pyotp.TOTP(user.totp_secret).verify(code.strip(), valid_window=1) if user.totp_enabled
+          else verify_password(user.password_hash, code))
+    if not ok:
+        limiter.fail(key)
+        if on_fail:
+            on_fail()
+        raise HTTPException(401, second_factor_error(user))
+    limiter.reset(key)

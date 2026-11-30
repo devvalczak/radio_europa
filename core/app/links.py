@@ -160,7 +160,7 @@ def purge_orphans(hub: "Hub", db: Session) -> int:
     """Deletes links and tags whose item no longer exists (modules that delete rows without calling `forget`).
     Only modules with a resolve hook are checked; an unavailable module is left alone."""
     n = 0
-    healthy = {m["id"] for m in hub.modules if m["status"] == "ok"}
+    healthy = hub.running_ids
     ids: dict[str, set[int]] = {}
     for r in db.execute(select(EntityLink.src_module, EntityLink.src_id)).all():
         ids.setdefault(r[0], set()).add(r[1])

@@ -3,7 +3,6 @@ import re
 import time
 from typing import Literal
 
-import pyotp
 from fastapi import APIRouter, Depends, HTTPException, WebSocket
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
@@ -15,7 +14,7 @@ from app.db import SessionLocal, get_db
 from app.hub import Hub
 from app.models import User
 from app.sdk import ButtonSpec, ButtonsBlock, Check, Ctx, Module, TextBlock
-from app.security import limiter, verify_password
+from app.security import second_factor_kind, verify_second_factor
 from app.timeutil import iso_z, utcnow
 
 from . import service
@@ -43,11 +42,6 @@ def _get(db: Session, host_id: int) -> SshHost:
     if h is None:
         raise HTTPException(404, "host_not_found")
     return h
-
-
-def _need_crypto() -> None:
-    if not crypto.available():
-        raise HTTPException(503, "Brak JARVIS_ENCRYPTION_KEY w .env (uruchom `make encryption-key`) i zrestartuj aplikację.")
 
 
 def _audit(user: User, h: SshHost, event: str, ok: bool = True, **extra) -> None:
@@ -102,7 +96,7 @@ def _apply_secret(h: SshHost, body: HostIn) -> None:
 
 @router.post("/hosts", status_code=201)
 def create_host(body: HostIn, db: Session = Depends(get_db)):
-    _need_crypto()
+    crypto.require()
     if len(db.scalars(select(SshHost)).all()) >= MAX_HOSTS:
         raise HTTPException(409, "too_many_hosts")
     h = SshHost(label=body.label, host=body.host, port=body.port, username=body.username, auth="", secret_enc="")
@@ -115,7 +109,7 @@ def create_host(body: HostIn, db: Session = Depends(get_db)):
 
 @router.put("/hosts/{host_id}")
 def update_host(host_id: int, body: HostIn, db: Session = Depends(get_db)):
-    _need_crypto()
+    crypto.require()
     h = _get(db, host_id)
     if (h.host, h.port) != (body.host, body.port):
         h.host_key, h.host_fingerprint = "", ""  # another server: trust must be given again
@@ -182,24 +176,13 @@ def open_session(host_id: int, body: OpenIn, user: User = Depends(require_user),
     h = _get(db, host_id)
     if not h.host_key:
         raise HTTPException(409, "host_not_trusted")
-    key = f"ssh:{user.id}"
-    if limiter.locked(key):
-        raise HTTPException(429, "too_many_attempts")
-    if user.totp_enabled:
-        ok = pyotp.TOTP(user.totp_secret).verify(body.code.strip(), valid_window=1)
-    else:
-        ok = verify_password(user.password_hash, body.code)
-    if not ok:
-        limiter.fail(key)
-        _audit(user, h, "denied", ok=False)
-        raise HTTPException(401, "invalid_totp" if user.totp_enabled else "invalid_credentials")
-    limiter.reset(key)
-    return {"ticket": service.issue_ticket(user.id, h.id), "needs": "totp" if user.totp_enabled else "password"}
+    verify_second_factor(user, body.code, scope="ssh", on_fail=lambda: _audit(user, h, "denied", ok=False))
+    return {"ticket": service.issue_ticket(user.id, h.id), "needs": second_factor_kind(user)}
 
 
 @router.get("/second-factor")
 def second_factor(user: User = Depends(require_user)):
-    return {"needs": "totp" if user.totp_enabled else "password"}
+    return {"needs": second_factor_kind(user)}
 
 
 @ws_router.websocket("/ws")

@@ -303,7 +303,7 @@ def _integration(env: Env) -> list[Check]:
         out.append(Check("ok", f"Utworzysz: {', '.join(a['title'] for a in accepts)}", title="„Utwórz z…”"))
     else:
         out.append(Check("warn", "Menu jest puste (żaden moduł nie przyjmuje elementów)", "Moduły zadań, kalendarza i notatek deklarują, co przyjmują.", "„Utwórz z…”"))
-    alive = {m["id"] for m in hub.modules if m["status"] == "ok"} & {mid for mid, _ in hub.resolvers}
+    alive = hub.running_ids & {mid for mid, _ in hub.resolvers}
     counts: Counter[str] = Counter()
     for col in (EntityLink.src_module, EntityLink.dst_module, EntityTag.module):
         for module, n in env.db.execute(select(col, func.count()).group_by(col)).all():
@@ -326,9 +326,7 @@ def _widgets(env: Env) -> list[Check]:
 
     blocks = TypeAdapter(list[Block])
     out = []
-    for m in hub.modules:
-        if m["status"] != "ok":
-            continue
+    for m in hub.running:
         for w in hub.manifests[m["id"]].get("widgets", []):
             started = time.monotonic()
             try:

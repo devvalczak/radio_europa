@@ -44,6 +44,16 @@ def _check_target(url: str, allow_private: bool = False) -> None:
 _transport: httpx.BaseTransport | None = None
 
 
+def _read_capped(resp: httpx.Response, max_bytes: int) -> bytes:
+    """The body of a streamed response, refusing anything larger than `max_bytes` (never buffers more than that)."""
+    body = bytearray()
+    for chunk in resp.iter_bytes():
+        body.extend(chunk)
+        if len(body) > max_bytes:
+            raise FetchError("response too large")
+    return bytes(body)
+
+
 def get(url: str, *, params: dict | None = None, timeout: float = 10.0, max_bytes: int = 2_000_000) -> httpx.Response:
     """GET with size cap, timeout and SSRF checks. Raises FetchError on any failure (incl. HTTP >= 400)."""
     try:
@@ -56,12 +66,7 @@ def get(url: str, *, params: dict | None = None, timeout: float = 10.0, max_byte
                         continue
                     if resp.status_code >= 400:
                         raise FetchError(f"HTTP {resp.status_code}")
-                    body = bytearray()
-                    for chunk in resp.iter_bytes():
-                        body.extend(chunk)
-                        if len(body) > max_bytes:
-                            raise FetchError("response too large")
-                    return httpx.Response(resp.status_code, headers=resp.headers, content=bytes(body), request=resp.request)
+                    return httpx.Response(resp.status_code, headers=resp.headers, content=_read_capped(resp, max_bytes), request=resp.request)
             raise FetchError("too many redirects")
     except httpx.HTTPError as exc:
         raise FetchError(f"request failed: {type(exc).__name__}") from exc
@@ -86,12 +91,7 @@ def request(method: str, url: str, *, headers: dict | None = None, content: byte
                     if resp.is_redirect and method in ("GET", "PROPFIND", "REPORT"):
                         url = urljoin(url, resp.headers.get("location", ""))
                         continue
-                    body = bytearray()
-                    for chunk in resp.iter_bytes():
-                        body.extend(chunk)
-                        if len(body) > max_bytes:
-                            raise FetchError("response too large")
-                    out = httpx.Response(resp.status_code, headers=resp.headers, content=bytes(body), request=resp.request)
+                    out = httpx.Response(resp.status_code, headers=resp.headers, content=_read_capped(resp, max_bytes), request=resp.request)
                     out.final_url = url  # type: ignore[attr-defined]
                     return out
             raise FetchError("too many redirects")

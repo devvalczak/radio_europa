@@ -6,7 +6,6 @@ import time
 from collections import deque
 from typing import Annotated, Literal
 
-import pyotp
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import AwareDatetime, BaseModel, Field
@@ -18,7 +17,7 @@ from .auth import require_user
 from .db import get_db
 from .config import settings
 from .models import AuditLog, LoginEvent, User
-from .security import limiter, verify_password
+from .security import second_factor_kind, verify_second_factor
 
 router = APIRouter(prefix="/system", tags=["system"], dependencies=[Depends(require_user)])
 frontend_log = logging.getLogger("jarvis.frontend")
@@ -140,16 +139,7 @@ def _audit(db: Session, user: User, action: str, data: dict, ok: bool = True, er
 def require_second_factor(user: User, code: str, db: Session, *, scope: str, action: str, data: dict) -> None:
     """A sensitive change needs a fresh TOTP code (or the account password when 2FA is off): a stolen session cookie alone
     must not be enough. Failures are counted (lock after a few) and audited; raises 401/429."""
-    key = f"{scope}:{user.id}"
-    if limiter.locked(key):
-        raise HTTPException(429, "too_many_attempts")
-    ok = (pyotp.TOTP(user.totp_secret).verify(code.strip(), valid_window=1) if user.totp_enabled
-          else verify_password(user.password_hash, code))
-    if not ok:
-        limiter.fail(key)
-        _audit(db, user, action, data, ok=False, error="second factor")
-        raise HTTPException(401, "invalid_totp" if user.totp_enabled else "invalid_credentials")
-    limiter.reset(key)
+    verify_second_factor(user, code, scope=scope, on_fail=lambda: _audit(db, user, action, data, ok=False, error="second factor"))
 
 
 def _backup_error(exc: backup.BackupError) -> HTTPException:
@@ -170,7 +160,7 @@ def backups_list(user: User = Depends(require_user)):
         "mirror": settings.backup_mirror_dir or None,
         "mirror_error": st["mirror_error"],
         "last_error": st["last_error"],
-        "needs": "totp" if user.totp_enabled else "password",
+        "needs": second_factor_kind(user),
         "files": backup.list_backups(),
     }
 

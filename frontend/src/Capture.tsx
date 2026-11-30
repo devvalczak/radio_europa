@@ -1,7 +1,7 @@
-import { api, ApiError, clearHashParams, itemType, notifyChanged, useHashParam, useRegistry } from "@jarvis/sdk";
+import { api, ApiError, browserTz, clearHashParams, formatDayTime, itemType, notifyChanged, useHashParam, useRegistry } from "@jarvis/sdk";
 import { autofillTask, Button, Card, ErrorText, PageTitle, Tabs, toast } from "@jarvis/ui";
 import { useEffect, useRef, useState } from "react";
-import { errorText, t } from "./i18n";
+import { t, apiError } from "./i18n";
 
 type Kind = string; // task | event | shopping | note: the kinds the loaded modules accept (manifest `capture`)
 interface Parsed {
@@ -22,13 +22,7 @@ interface Parsed {
 }
 
 const durText = (m: number) => (m % 60 === 0 ? `${m / 60} h` : m > 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`);
-const tz = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
-const when = (p: Parsed) =>
-  p.due
-    ? new Date(p.due).toLocaleString("pl-PL", p.all_day
-        ? { weekday: "long", day: "numeric", month: "long" }
-        : { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })
-    : "";
+const when = (p: Parsed) => (p.due ? formatDayTime(p.due, p.all_day) : "");
 
 type Recognition = { lang: string; onresult: ((e: { results: { 0: { 0: { transcript: string } } } }) => void) | null; onend: (() => void) | null; start: () => void };
 const speech = (): (new () => Recognition) | null => {
@@ -68,9 +62,9 @@ export function Capture() {
     }
     const mine = ++seq.current;
     const id = setTimeout(() => {
-      api<Parsed>("/hub/capture/parse", { method: "POST", body: { text, tz: tz(), kind } })
+      api<Parsed>("/hub/capture/parse", { method: "POST", body: { text, tz: browserTz(), kind } })
         .then((p) => mine === seq.current && (setParsed(p), setError("")))
-        .catch((e) => mine === seq.current && setError(e instanceof ApiError ? errorText(e.detail) : t.today.noNetwork));
+        .catch((e) => mine === seq.current && setError(apiError(e, t.today.noNetwork)));
     }, 250);
     return () => clearTimeout(id);
   }, [text, kind, aiMode]);
@@ -79,7 +73,7 @@ export function Capture() {
     setAiBusy(true);
     setError("");
     try {
-      const p = await api<Parsed>("/hub/capture/ai", { method: "POST", body: { text, tz: tz(), kind: k } });
+      const p = await api<Parsed>("/hub/capture/ai", { method: "POST", body: { text, tz: browserTz(), kind: k } });
       seq.current++; // drop any local-parser answer still on its way
       setParsed(p);
       setAiMode(true);
@@ -115,7 +109,7 @@ export function Capture() {
       setParsed(null);
       setAiMode(false);
     } catch (e) {
-      setError(e instanceof ApiError ? errorText(e.detail) : t.today.noNetwork);
+      setError(apiError(e, t.today.noNetwork));
     } finally {
       setBusy(false);
     }

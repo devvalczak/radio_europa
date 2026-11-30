@@ -1,4 +1,4 @@
-import { hhmm, api as hubApi, ApiError, notifyChanged, clearHashParams, createT, moduleApi, ModuleDef, useHashParam } from "@jarvis/sdk";
+import { browserTz, formatDateTime, formatDay, hhmm, api as hubApi, ApiError, notifyChanged, createT, moduleApi, ModuleDef, useDeepLink, errorInfo } from "@jarvis/sdk";
 import { Button, Card, Dialog, ErrorText, Field, ItemTags, Muted, PageTitle, RelatedPanel, Row, Switch, Tabs, Tag, confirmDialog, toast } from "@jarvis/ui";
 import { useCallback, useEffect, useState } from "react";
 import pl from "../locales/pl.json";
@@ -23,7 +23,6 @@ const api = moduleApi("calendar");
 const DOW = t("dow").split(",");
 const REMINDERS: (number | null)[] = [null, 0, 10, 30, 60, 1440];
 const REPEATS = ["daily", "weekdays", "weekly", "monthly", "yearly"];
-const browserTz = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 type Scope = "this" | "series";
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -71,7 +70,7 @@ function Page() {
       .get<CalEvent[]>("", { from: grid[0].toISOString(), to: new Date(grid[41].getTime() + 86_400_000).toISOString() })
       .then(setEvents)
       .catch(() => setError(t("loadFailed")));
-    hubApi<AgendaTask[]>("/hub/agenda", { query: { from: grid[0].toISOString(), to: new Date(grid[41].getTime() + 86_400_000).toISOString(), tz: Intl.DateTimeFormat().resolvedOptions().timeZone } })
+    hubApi<AgendaTask[]>("/hub/agenda", { query: { from: grid[0].toISOString(), to: new Date(grid[41].getTime() + 86_400_000).toISOString(), tz: browserTz() } })
       .then((items) => setTasks(items.filter((i) => i.kind === "task")))
       .catch(() => setTasks([])); // the overlay is a bonus: the calendar works without it
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -126,20 +125,16 @@ function Page() {
     });
 
   // deep link from search: #/calendar?id=5 -> show its month and day, open it
-  const deep = useHashParam("id");
-  useEffect(() => {
-    if (!deep) return;
-    clearHashParams();
-    api.get<CalEvent>(`/${deep}`)
-      .then((e) => {
-        const d = new Date(e.start);
-        setAnchor(new Date(d.getFullYear(), d.getMonth(), 1));
-        setDay(d);
-        edit(e);
-      })
-      .catch(() => toast(t("notFound"), { tone: "error" }));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [deep]);
+  useDeepLink(
+    (id) => api.get<CalEvent>(`/${id}`),
+    (e) => {
+      const d = new Date(e.start);
+      setAnchor(new Date(d.getFullYear(), d.getMonth(), 1));
+      setDay(d);
+      edit(e);
+    },
+    () => toast(t("notFound"), { tone: "error" }),
+  );
 
   async function save() {
     if (!draft) return;
@@ -165,7 +160,7 @@ function Page() {
       notifyChanged("calendar");
       load();
     } catch (e) {
-      setError(e instanceof ApiError && e.status === 422 ? t("invalid") : e instanceof ApiError && e.info ? e.info : t("saveFailed"));
+      setError(e instanceof ApiError && e.status === 422 ? t("invalid") : errorInfo(e, t("saveFailed")));
     }
   }
 
@@ -183,7 +178,7 @@ function Page() {
       notifyChanged("calendar");
       load();
     } catch (e) {
-      setError(e instanceof ApiError && e.info ? e.info : t("saveFailed"));
+      setError(errorInfo(e, t("saveFailed")));
     }
   }
 
@@ -197,7 +192,7 @@ function Page() {
         <Card>
           <Row between>
             <Button className="icon-btn" aria-label={t("prevMonth")} onClick={() => shift(-1)}>←</Button>
-            <b>{anchor.toLocaleDateString("pl-PL", { month: "long", year: "numeric" })}</b>
+            <b>{formatDay(anchor, "monthYear")}</b>
             <Button className="icon-btn" aria-label={t("nextMonth")} onClick={() => shift(1)}>→</Button>
           </Row>
           <div className="cal">
@@ -220,7 +215,7 @@ function Page() {
 
         <Card>
           <Row between>
-            <b>{day.toLocaleDateString("pl-PL", { weekday: "long", day: "numeric", month: "long" })}</b>
+            <b>{formatDay(day)}</b>
             <Button variant="primary" onClick={() => setDraft(emptyDraft(day))}>{t("add")}</Button>
           </Row>
           {dayEvents.length === 0 && dayTasks.length === 0 && <Muted>{t("none")}</Muted>}
@@ -349,7 +344,7 @@ function PhoneSync() {
     setBusy(true);
     setErr("");
     try {
-      const r = await api.post<Feed>("/feed", { tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
+      const r = await api.post<Feed>("/feed", { tz: browserTz() });
       setUrl(window.location.origin + r.path);
       setFeed(r);
       toast(t("feed.created"));
@@ -402,7 +397,7 @@ function PhoneSync() {
         <>
           <small className="muted block">
             {feed.last_fetch_at
-              ? t("feed.lastFetch", { when: new Date(feed.last_fetch_at).toLocaleString("pl-PL"), n: feed.fetch_count ?? 0, client: feed.last_fetch_client || "?" })
+              ? t("feed.lastFetch", { when: formatDateTime(feed.last_fetch_at), n: feed.fetch_count ?? 0, client: feed.last_fetch_client || "?" })
               : t("feed.neverFetched")}
           </small>
           <Row>
@@ -434,8 +429,7 @@ interface Found {
   url: string;
   name: string;
 }
-const errInfo = (e: unknown, fallback: string) => (e instanceof ApiError && e.info ? e.info : fallback);
-const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString("pl-PL", { dateStyle: "short", timeStyle: "short" }) : "");
+const when = (iso: string | null) => formatDateTime(iso, "short");
 
 /** Calendars from elsewhere: CalDAV (two-way) and iCal addresses such as Google's secret address (read-only). */
 function ExternalCalendars({ onChange }: { onChange: () => void }) {
@@ -459,7 +453,7 @@ function ExternalCalendars({ onChange }: { onChange: () => void }) {
       load();
       onChange();
     } catch (e) {
-      toast(errInfo(e, t("sync.failed")), { tone: "error" });
+      toast(errorInfo(e, t("sync.failed")), { tone: "error" });
     } finally {
       setBusy(null);
     }
@@ -521,7 +515,7 @@ function AddSource({ onClose, onAdded }: { onClose: () => void; onAdded: () => v
       setChosen(r[0].url);
       setLabel(r[0].name);
     } catch (e) {
-      setErr(errInfo(e, t("sync.discoverFailed")));
+      setErr(errorInfo(e, t("sync.discoverFailed")));
     } finally {
       setBusy(false);
     }
@@ -530,7 +524,7 @@ function AddSource({ onClose, onAdded }: { onClose: () => void; onAdded: () => v
   const add = async () => {
     setBusy(true);
     setErr("");
-    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const tz = browserTz();
     const body = kind === "caldav"
       ? { kind, label, url: chosen, username, password, writable, push_new: pushNew && writable, tz }
       : { kind, label: label || t("sync.icsDefaultLabel"), url: url.trim(), tz };
@@ -539,7 +533,7 @@ function AddSource({ onClose, onAdded }: { onClose: () => void; onAdded: () => v
       toast(t("sync.added", { label: r.label, n: r.events }));
       onAdded();
     } catch (e) {
-      setErr(errInfo(e, t("sync.addFailed")));
+      setErr(errorInfo(e, t("sync.addFailed")));
     } finally {
       setBusy(false);
     }
@@ -620,7 +614,7 @@ function EditSource({ source, onClose, onSaved }: { source: Source; onClose: () 
       toast(t("sync.saved"));
       onSaved();
     } catch (e) {
-      setErr(errInfo(e, t("saveFailed")));
+      setErr(errorInfo(e, t("saveFailed")));
     }
   };
   const remove = async () => {
@@ -629,7 +623,7 @@ function EditSource({ source, onClose, onSaved }: { source: Source; onClose: () 
       toast(t("sync.removed"));
       onSaved();
     } catch (e) {
-      setErr(errInfo(e, t("saveFailed")));
+      setErr(errorInfo(e, t("saveFailed")));
     }
   };
 

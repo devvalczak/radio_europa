@@ -1,7 +1,7 @@
-import { api, ApiError } from "@jarvis/sdk";
-import { Button, confirmDialog, ErrorText, Field, Muted, Skeleton, Switch, Tag, toast } from "@jarvis/ui";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { errorText } from "./i18n";
+import { api, useLoad } from "@jarvis/sdk";
+import { Button, Card, confirmDialog, Field, LoadError, Muted, Skeleton, Switch, Tag, toast } from "@jarvis/ui";
+import { useEffect, useRef, useState } from "react";
+import { apiError } from "./i18n";
 
 // Ustawienia → AI → Modele lokalne: Ollama z compose (make up-ai / make dev-ai). Jedno miejsce na pobranie modelu, szybkie
 // przełączenie aktywnego i usunięcie niepotrzebnych. Aktywny model to pole „model” połączenia „Ollama (lokalny)”, które
@@ -15,19 +15,11 @@ interface Local {
   pull: { model: string; status: string; total: number; completed: number; error: string; done: boolean } | null;
 }
 
-const msg = (e: unknown) => (e instanceof ApiError ? (e.detail.includes(" ") ? e.detail : errorText(e.detail)) : "Nie udało się. Spróbuj ponownie.");
-
 export function LocalModels({ onChange }: { onChange: () => void }) {
-  const [d, setD] = useState<Local | null>(null);
-  const [error, setError] = useState("");
+  const { data: d, setData: setD, failed, reload: load } = useLoad(() => api<Local>("/system/ai/local"));
   const [asDefault, setAsDefault] = useState(true);
   const [custom, setCustom] = useState("");
   const announced = useRef<string | null>(null);
-
-  const load = useCallback(() => {
-    api<Local>("/system/ai/local").then((r) => { setD(r); setError(""); }).catch(() => setError("Nie udało się sprawdzić Ollamy."));
-  }, []);
-  useEffect(load, [load]);
 
   const pulling = !!d?.pull && !d.pull.done;
   useEffect(() => {
@@ -50,7 +42,7 @@ export function LocalModels({ onChange }: { onChange: () => void }) {
       if (ok) toast(ok);
       onChange();
     } catch (e) {
-      toast(msg(e), { tone: "error" });
+      toast(apiError(e), { tone: "error" });
       load();
     }
   };
@@ -67,29 +59,25 @@ export function LocalModels({ onChange }: { onChange: () => void }) {
     void run("delete", { model }, `Usunięto ${model}`);
   };
 
-  if (error) return (
-    <section className="card stack"><h2>Modele lokalne</h2><ErrorText>{error}</ErrorText><div><Button onClick={load}>Spróbuj ponownie</Button></div></section>
-  );
-  if (!d) return <section className="card stack"><h2>Modele lokalne</h2><Skeleton lines={2} /></section>;
+  if (failed && !d) return <Card title="Modele lokalne"><LoadError message="Nie udało się sprawdzić Ollamy." onRetry={load} /></Card>;
+  if (!d) return <Card title="Modele lokalne"><Skeleton lines={2} /></Card>;
   if (!d.configured) return null;
 
   if (!d.reachable) return (
-    <section className="card stack" aria-labelledby="ai-local">
-      <h2 id="ai-local">Modele lokalne</h2>
+    <Card title="Modele lokalne">
       <Muted>
         Ollama nie odpowiada. Uruchom ją poleceniem <code>make up-ai</code> (produkcja) albo <code>make dev-ai</code> (rozwój w Dockerze);
         bez Dockera zainstaluj Ollamę na komputerze. Własny adres ustawisz w <code>JARVIS_OLLAMA_URL</code>.
       </Muted>
       <div><Button onClick={load}>Sprawdź ponownie</Button></div>
-    </section>
+    </Card>
   );
 
   const active = d.connection?.model ?? "";
   const p = d.pull;
   const todo = d.catalog.filter((c) => !c.installed);
   return (
-    <section className="card stack" aria-labelledby="ai-local">
-      <h2 id="ai-local">Modele lokalne</h2>
+    <Card title="Modele lokalne">
       <p className="muted">Modele działają na tym komputerze, a dane nie wychodzą poza niego. Przełączenie zmienia model połączenia „Ollama (lokalny)”.</p>
 
       {d.models.length === 0 ? (
@@ -158,6 +146,6 @@ export function LocalModels({ onChange }: { onChange: () => void }) {
         </form>
         <small className="muted">Rozmiary są orientacyjne. „Z narzędziami” = asystent może zmieniać dane; przycisk „Sprawdź narzędzia” w połączeniu potwierdzi to dla wybranego modelu.</small>
       </details>
-    </section>
+    </Card>
   );
 }

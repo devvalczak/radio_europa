@@ -16,6 +16,7 @@ from app import ai_chat
 from app.ai import AIError
 from app.hub import ActionDef, HubError
 from app.sdk import ActionError, Ctx
+from app.timeutil import is_zone
 
 from .models import AssistantMessage
 
@@ -55,9 +56,7 @@ def _with_tz(action: ActionDef | None, args: object, tz: str) -> object:
     """The user's zone is known to the app, so a model never has to guess it for actions that take `tz` (repeating tasks)."""
     fields = getattr(action.input_model, "model_fields", {}) if action is not None and action.input_model else {}
     if "tz" in fields and isinstance(args, dict) and not args.get("tz"):
-        try:
-            ZoneInfo(tz)
-        except Exception:  # noqa: BLE001 — unknown zone: leave the action's own default
+        if not is_zone(tz):  # unknown zone: leave the action's own default
             return args
         return {**args, "tz": tz}
     return args

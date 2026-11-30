@@ -1,4 +1,4 @@
-import { api as hubApi, ApiError, clearHashParams, createT, itemType, moduleApi, ModuleDef, notifyChanged, useHashParam, useRegistry } from "@jarvis/sdk";
+import { api as hubApi, ApiError, browserTz, clearHashParams, formatDayTime, createT, itemType, moduleApi, ModuleDef, notifyChanged, useHashParam, useRegistry } from "@jarvis/sdk";
 import { Button, Card, ErrorText, Muted, PageTitle, Row, StatusMark, confirmDialog, toast } from "@jarvis/ui";
 import { KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 import pl from "../locales/pl.json";
@@ -28,7 +28,6 @@ interface State {
 
 const t = createT(pl);
 const api = moduleApi("assistant");
-const tz = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 const SUGGESTIONS = ["s1", "s2", "s3", "s4"];
 
 /** "Tworzy notatkę: treść w Markdownie (…)" -> "Tworzy notatkę" */
@@ -43,10 +42,7 @@ function fmtValue(key: string, v: unknown, allDay: boolean): string {
   if (key === "priority" && typeof v === "string") return t(`pri.${v}`);
   if (key === "duration_minutes" && typeof v === "number") return `${v} min`;
   if (typeof v === "string" && ISO.test(v) && !Number.isNaN(Date.parse(v))) {
-    const d = new Date(v);
-    return allDay
-      ? d.toLocaleDateString("pl-PL", { weekday: "long", day: "numeric", month: "long" })
-      : d.toLocaleString("pl-PL", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+    return formatDayTime(v, allDay);
   }
   return typeof v === "string" ? v : JSON.stringify(v);
 }
@@ -147,7 +143,7 @@ function ChatPanel({ compact = false, ask }: { compact?: boolean; ask?: string |
     setText("");
     // show the user's message at once
     setState((s) => s && { ...s, messages: [...s.messages, { id: -1, role: "user", text: msg, at: new Date().toISOString() }] });
-    void run(() => api.post<State>("/chat", { text: msg, tz: tz() }));
+    void run(() => api.post<State>("/chat", { text: msg, tz: browserTz() }));
   };
   // "Zaplanuj dzień" and similar buttons open the assistant with a ready question (#/assistant?ask=…): send it once
   const asked = useRef(false);
@@ -165,7 +161,7 @@ function ChatPanel({ compact = false, ask }: { compact?: boolean; ask?: string |
     try {
       const before = state;
       let s: State | null = null;
-      for (const id of ids) s = await api.post<State>(`/chat/calls/${id}`, { approve: true, tz: tz() });
+      for (const id of ids) s = await api.post<State>(`/chat/calls/${id}`, { approve: true, tz: browserTz() });
       if (s) apply(s, before);
     } catch {
       setErr(t("sendFailed"));
@@ -174,7 +170,7 @@ function ChatPanel({ compact = false, ask }: { compact?: boolean; ask?: string |
       setBusy(false);
     }
   };
-  const decide = (id: string, approve: boolean) => void run(() => api.post<State>(`/chat/calls/${id}`, { approve, tz: tz() }));
+  const decide = (id: string, approve: boolean) => void run(() => api.post<State>(`/chat/calls/${id}`, { approve, tz: browserTz() }));
   const clear = async () => {
     if (!(await confirmDialog(t("confirmClear")))) return;
     await run(() => api.del("/chat").then(() => api.get<State>("/chat")));

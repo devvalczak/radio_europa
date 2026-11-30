@@ -8,7 +8,7 @@ import logging
 import re
 from datetime import date, datetime, timedelta
 from typing import Any
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
@@ -18,7 +18,7 @@ from app import registry
 from app.db import get_db
 from app.hub import HubError, hub
 from app.sdk import ActionError, ButtonSpec, ButtonsBlock, Check, Ctx, ListBlock, ListItem, Module, Reminder, TextBlock, WidgetOpts
-from app.timeutil import iso_z, utcnow
+from app.timeutil import Zone, iso_z, utcnow
 
 from .models import BriefSettings
 
@@ -42,18 +42,9 @@ PUSH_BODY_MAX = 900
 class SettingsIn(BaseModel):
     enabled: bool = True
     time: str = Field(default="07:00", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
-    tz: str = Field(default="Europe/Warsaw", max_length=64)
+    tz: Zone = Field(default="Europe/Warsaw", max_length=64)
     days: list[int] = Field(default=[1, 2, 3, 4, 5, 6, 7], max_length=7)
     sections: list[str] = Field(default_factory=lambda: [k for k, v in sections().items() if v["default"]], max_length=20)
-
-    @field_validator("tz")
-    @classmethod
-    def _tz(cls, v: str) -> str:
-        try:
-            ZoneInfo(v)
-        except (ZoneInfoNotFoundError, ValueError) as exc:
-            raise ValueError("unknown time zone") from exc
-        return v
 
     @field_validator("days")
     @classmethod

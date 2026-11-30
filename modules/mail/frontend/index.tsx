@@ -1,4 +1,4 @@
-import { ApiError, clearHashParams, createT, moduleApi, ModuleDef, useHashParam } from "@jarvis/sdk";
+import { formatWhen, createT, moduleApi, ModuleDef, useDeepLink, errorMessage } from "@jarvis/sdk";
 import { Button, Card, CreateFrom, Dialog, ErrorText, Field, Muted, PageTitle, RelatedPanel, Row, Switch, Tag, confirmDialog, toast } from "@jarvis/ui";
 import { useCallback, useEffect, useState } from "react";
 import pl from "../locales/pl.json";
@@ -42,7 +42,6 @@ interface Body {
 
 const t = createT(pl);
 const api = moduleApi("mail");
-const when = (iso: string) => new Date(iso).toLocaleString("pl-PL", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const blank = { id: 0, label: "", host: "", port: 993, security: "ssl" as "ssl" | "starttls", username: "", password: "", folder: "INBOX", enabled: true, notify: true, notify_senders: "" };
 type Draft = typeof blank;
 
@@ -148,7 +147,7 @@ function Page() {
       setFormError("");
       load();
     } catch (e) {
-      setFormError(e instanceof ApiError && e.detail ? e.detail : t("saveFailed"));
+      setFormError(errorMessage(e, t("saveFailed")));
     } finally {
       setBusy(false);
     }
@@ -159,18 +158,12 @@ function Page() {
     try {
       setOpen({ msg: m, body: await api.get<Body>(`/accounts/${m.account_id}/messages/${m.uid}`), error: "" });
     } catch (e) {
-      setOpen({ msg: m, body: null, error: e instanceof ApiError && e.detail ? e.detail : t("messageFailed") });
+      setOpen({ msg: m, body: null, error: errorMessage(e, t("messageFailed")) });
     }
   }
 
   // deep link from search: #/mail?id=5 opens the message
-  const deep = useHashParam("id");
-  useEffect(() => {
-    if (!deep) return;
-    clearHashParams();
-    api.get<Msg>(`/messages/${deep}`).then((m) => openMessage(m)).catch(() => toast(t("notFound"), { tone: "error" }));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [deep]);
+  useDeepLink((id) => api.get<Msg>(`/messages/${id}`), openMessage, () => toast(t("notFound"), { tone: "error" }));
 
   async function summarize() {
     if (!(await confirmDialog(t("summaryConfirm")))) return;
@@ -179,7 +172,7 @@ function Page() {
     try {
       setSummary((await api.post<{ text: string }>("/summary", {})).text);
     } catch (e) {
-      setError(e instanceof ApiError && e.detail ? e.detail : t("summaryFailed"));
+      setError(errorMessage(e, t("summaryFailed")));
     } finally {
       setBusy(false);
     }
@@ -205,7 +198,7 @@ function Page() {
           <Row key={a.id} between>
             <span>
               <b>{a.label}</b> <Tag>{a.unread_count} {t("unread")}</Tag>
-              <small className="muted block">{a.username} · {a.host}{!a.enabled ? " · wyłączona" : ""}{a.last_synced ? ` · ${t("lastSync")}: ${when(a.last_synced)}` : ""}</small>
+              <small className="muted block">{a.username} · {a.host}{!a.enabled ? " · wyłączona" : ""}{a.last_synced ? ` · ${t("lastSync")}: ${formatWhen(a.last_synced)}` : ""}</small>
               {a.error && <small className="error block">{a.error}</small>}
             </span>
             <Row>
@@ -249,7 +242,7 @@ function Page() {
             <li key={m.id}>
               <Button className="item" style={{ width: "100%" }} onClick={() => openMessage(m)}>
                 <b style={{ fontWeight: m.seen ? 400 : 700 }}>{m.subject || t("noSubject")}</b>
-                <span className="muted">{m.from_name || m.from_addr} · {when(m.received)}{accounts.length > 1 ? ` · ${m.account}` : ""}</span>
+                <span className="muted">{m.from_name || m.from_addr} · {formatWhen(m.received)}{accounts.length > 1 ? ` · ${m.account}` : ""}</span>
                 <span className="muted">{m.snippet}</span>
               </Button>
             </li>

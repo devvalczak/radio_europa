@@ -1,7 +1,7 @@
-import { api, ApiError, dayKey, hhmm, notifyChanged, openQuick } from "@jarvis/sdk";
-import { Button, Card, PageTitle, Skeleton, Tag, toast } from "@jarvis/ui";
+import { api, dayKey, formatDay, hhmm, notifyChanged, openQuick } from "@jarvis/sdk";
+import { Button, Card, LoadError, PageTitle, Skeleton, Tag, toast } from "@jarvis/ui";
 import { useCallback, useEffect, useState } from "react";
-import { errorText, t } from "./i18n";
+import { errorText, t, apiError } from "./i18n";
 import { useQuick } from "./quick";
 
 interface Task { id: number; title: string; due: string | null; all_day: boolean; important: boolean; overdue: boolean }
@@ -71,10 +71,7 @@ function Section<T>({ title, s, href, missing, children }: {
           <div className="row"><Button onClick={() => href && (window.location.hash = href)}>{missing.cta}</Button></div>
         </div>
       ) : s.error ? (
-        <div className="stack">
-          <p className="muted">{s.error}</p>
-          <div className="row"><Button onClick={s.reload}>{t.today.retry}</Button></div>
-        </div>
+        <LoadError message={s.error} onRetry={s.reload} retryLabel={t.today.retry} />
       ) : s.data ? (
         children(s.data)
       ) : null}
@@ -104,7 +101,7 @@ export function Today() {
         toast(t.today.taskDone(task.title), { action: { label: t.today.undo, run: () => void setDone(task, false) } });
       }
     } catch (e) {
-      toast(e instanceof ApiError ? errorText(e.detail) : t.today.noNetwork, { tone: "error", action: { label: t.today.retry, run: () => void setDone(task, done) } });
+      toast(apiError(e, t.today.noNetwork), { tone: "error", action: { label: t.today.retry, run: () => void setDone(task, done) } });
     }
   };
 
@@ -113,7 +110,7 @@ export function Today() {
   const todayEvents = (events.data ?? []).filter((e) => dayKey(new Date(e.start)) === today);
   const tomorrow = dayKey(new Date(now.getTime() + 864e5));
   const tomorrowEvents = (events.data ?? []).filter((e) => dayKey(new Date(e.start)) === tomorrow);
-  const date = now.toLocaleDateString("pl-PL", { weekday: "long", day: "numeric", month: "long" });
+  const date = formatDay(now);
 
   return (
     <>

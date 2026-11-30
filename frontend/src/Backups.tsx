@@ -1,7 +1,7 @@
-import { api, ApiError } from "@jarvis/sdk";
-import { Button, Card, Dialog, ErrorText, Field, Muted, Skeleton, toast } from "@jarvis/ui";
-import { useCallback, useEffect, useState } from "react";
-import { errorText } from "./i18n";
+import { api, formatDateTime, useLoad } from "@jarvis/sdk";
+import { Button, Card, CodeField, Dialog, ErrorText, LoadError, Muted, Skeleton, toast } from "@jarvis/ui";
+import { useState } from "react";
+import { apiError } from "./i18n";
 
 interface BackupFile {
   name: string;
@@ -22,23 +22,14 @@ interface BackupInfo {
   files: BackupFile[];
 }
 
-const msg = (e: unknown) => (e instanceof ApiError ? e.info || errorText(e.detail) : "Brak połączenia z serwerem.");
 const mb = (n: number) => (n < 1_048_576 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1_048_576).toFixed(1)} MB`);
-const when = (iso: string) => new Date(iso).toLocaleString("pl-PL", { dateStyle: "medium", timeStyle: "short" });
 
 /** Settings → "Kopie zapasowe": list, make one now, download (fresh 2FA/password), delete, how to restore. */
 export function Backups() {
-  const [info, setInfo] = useState<BackupInfo | null>(null);
-  const [error, setError] = useState("");
+  const { data: info, error, reload: load } = useLoad(() => api<BackupInfo>("/system/backups"));
   const [busy, setBusy] = useState(false);
   const [download, setDownload] = useState<BackupFile | null>(null);
   const [remove, setRemove] = useState<BackupFile | null>(null);
-
-  const load = useCallback(() => {
-    setError("");
-    api<BackupInfo>("/system/backups").then(setInfo).catch((e) => setError(msg(e)));
-  }, []);
-  useEffect(load, [load]);
 
   const create = async () => {
     setBusy(true);
@@ -47,7 +38,7 @@ export function Backups() {
       toast(`Zrobiono kopię (${mb(r.size)}).`);
       load();
     } catch (e) {
-      toast(msg(e), { tone: "error", action: { label: "Ponów", run: create } });
+      toast(apiError(e), { tone: "error", action: { label: "Ponów", run: create } });
     } finally {
       setBusy(false);
     }
@@ -60,7 +51,7 @@ export function Backups() {
       toast("Usunięto kopię.");
       load();
     } catch (e) {
-      toast(msg(e), { tone: "error" });
+      toast(apiError(e), { tone: "error" });
     }
   };
 
@@ -73,10 +64,7 @@ export function Backups() {
   return (
     <Card title="Kopie zapasowe" actions={info && info.files.length > 0 ? make : undefined}>
       {error ? (
-        <>
-          <ErrorText>Nie udało się wczytać kopii: {error}</ErrorText>
-          <div className="row"><Button onClick={load}>Spróbuj ponownie</Button></div>
-        </>
+        <LoadError message={`Nie udało się wczytać kopii: ${apiError(error)}`} onRetry={load} />
       ) : !info ? (
         <Skeleton lines={2} />
       ) : !info.enabled ? (
@@ -113,7 +101,7 @@ export function Backups() {
               {info.files.map((f) => (
                 <li key={f.name}>
                   <span className="grow">
-                    <b>{when(f.created)}</b> <span className="muted">· {mb(f.size)}</span>
+                    <b>{formatDateTime(f.created)}</b> <span className="muted">· {mb(f.size)}</span>
                   </span>
                   <Button onClick={() => setDownload(f)}>Pobierz</Button>
                   <Button variant="ghost" onClick={() => setRemove(f)}>Usuń</Button>
@@ -149,7 +137,7 @@ export function Backups() {
           </>
         }
       >
-        <Muted>Kopia z {remove ? when(remove.created) : ""} zniknie z dysku. Tego nie da się cofnąć.</Muted>
+        <Muted>Kopia z {remove ? formatDateTime(remove.created) : ""} zniknie z dysku. Tego nie da się cofnąć.</Muted>
       </Dialog>
     </Card>
   );
@@ -177,7 +165,7 @@ function DownloadDialog({ file, needs, onClose }: { file: BackupFile; needs: "to
       onClose();
       toast("Pobieranie rozpoczęte.");
     } catch (e) {
-      setError(msg(e));
+      setError(apiError(e));
     } finally {
       setBusy(false);
     }
@@ -196,17 +184,8 @@ function DownloadDialog({ file, needs, onClose }: { file: BackupFile; needs: "to
       }
     >
       <form className="stack" onSubmit={(e) => { e.preventDefault(); if (code && !busy) submit(); }}>
-        <Muted>Kopia zawiera całą bazę ({when(file.created)}). Potwierdź, że to Ty.</Muted>
-        <Field label={needs === "totp" ? "Kod z aplikacji 2FA" : "Hasło konta"}>
-          <input
-            autoFocus
-            type={needs === "totp" ? "text" : "password"}
-            inputMode={needs === "totp" ? "numeric" : undefined}
-            autoComplete={needs === "totp" ? "one-time-code" : "current-password"}
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-          />
-        </Field>
+        <Muted>Kopia zawiera całą bazę ({formatDateTime(file.created)}). Potwierdź, że to Ty.</Muted>
+        <CodeField needs={needs} value={code} onChange={setCode} autoFocus />
         <ErrorText>{error}</ErrorText>
       </form>
     </Dialog>

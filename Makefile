@@ -3,7 +3,7 @@
 PYTHON ?= $(shell .venv/bin/python -c '' >/dev/null 2>&1 && echo "$(CURDIR)/.venv/bin/python" || echo python3)
 # development in Docker (docker-compose.dev.yml); files it creates in the checkout belong to you
 DEV = DEV_UID=$$(id -u) DEV_GID=$$(id -g) docker compose -f docker-compose.dev.yml
-.PHONY: up-ai ai-pull dev-ai encryption-key init up down logs build up-tunnel up-quick quick-url test migration new-module backup restore
+.PHONY: dup up-ai ai-pull dev-ai encryption-key init up down logs build up-tunnel up-quick quick-url test migration new-module backup restore
 .PHONY: dev-init dev dev-down dev-logs dev-test dev-build dev-migration dev-sh dev-local-init dev-local
 
 init: ## create .env with fresh secrets (never overwrites an existing .env)
@@ -40,6 +40,9 @@ down:
 
 logs:
 	docker compose logs -f --tail=100
+
+dup: ## look for duplicated code (scripts/dup_scan.py): remove what you introduced
+	$(PYTHON) scripts/dup_scan.py
 
 test: ## backend tests (needs: pip install -r core/requirements-dev.txt)
 	cd core && $(PYTHON) -m pytest -q

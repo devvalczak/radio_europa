@@ -83,15 +83,20 @@ def _title(body: NoteIn) -> str:
     return body.title.strip()[:200] or derive_title(body.content)
 
 
+def _sync_or_422(db: Session, note: Note, tags: list[str]) -> None:
+    """Links and tags of a note; a bad one rolls the whole save back and answers 422."""
+    try:
+        _sync(db, note, tags)
+    except links.LinkError as exc:
+        db.rollback()
+        raise HTTPException(422, str(exc)) from None
+
+
 def _create(db: Session, body: NoteIn) -> dict:
     note = Note(title=_title(body), content=body.content, pinned=body.pinned)
     db.add(note)
     db.flush()
-    try:
-        _sync(db, note, body.tags)
-    except links.LinkError as exc:
-        db.rollback()
-        raise HTTPException(422, str(exc)) from None
+    _sync_or_422(db, note, body.tags)
     db.commit()
     return _outs(db, [note])[0]
 
@@ -111,11 +116,7 @@ def update_note(note_id: int, body: NoteIn, db: Session = Depends(get_db)):
     note = _get(db, note_id)
     note.title, note.content = _title(body), body.content
     note.pinned = body.pinned
-    try:
-        _sync(db, note, body.tags)
-    except links.LinkError as exc:
-        db.rollback()
-        raise HTTPException(422, str(exc)) from None
+    _sync_or_422(db, note, body.tags)
     db.commit()
     return _outs(db, [note])[0]
 

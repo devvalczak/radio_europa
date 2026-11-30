@@ -1,6 +1,6 @@
-import { api, ApiError, itemLabel, openQuick, useRegistry } from "@jarvis/sdk";
+import { api, errorMessage, itemLabel, openQuick, useRegistry } from "@jarvis/sdk";
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
-import { Button, Dialog, Menu, Muted, Skeleton, Tag, toast } from "./index";
+import { Button, CloseButton, Dialog, LoadError, Menu, Muted, Skeleton, Tag, toast } from "./index";
 
 /* Links and tags shared by every module: the item picker, the "Powiązane" panel and the tag editor.
    All data lives in the core (/hub/links, /hub/tags); modules only place these components on their pages. */
@@ -10,7 +10,6 @@ const KIND_LABEL: Record<string, string> = { mention: "wzmianka w notatce", from
 export interface PickedItem { ref: string; module: string; title: string; subtitle?: string; href?: string }
 interface SearchGroup { module: string; module_name: string; items: (Omit<PickedItem, "module"> & { ref?: string })[] }
 const label = itemLabel; // names of item types come from the manifests (GET /api/hub/registry)
-const msg = (e: unknown, fallback: string) => (e instanceof ApiError ? e.info || e.detail || fallback : fallback);
 
 /** Search dialog that returns one item of any module (the same search as Ctrl+K). Enter picks the highlighted one. */
 export function ItemPicker({ open, onClose, onPick, exclude = [], title = "Wybierz element" }: {
@@ -105,7 +104,7 @@ export function RelatedPanel({ itemRef, onOpen }: { itemRef: string; onOpen?: ()
       toast(`Powiązano: ${item.title}`);
       load();
     } catch (e) {
-      toast(msg(e, "Nie udało się powiązać."), { tone: "error" });
+      toast(errorMessage(e, "Nie udało się powiązać."), { tone: "error" });
     }
   };
   const remove = async (r: Related) => {
@@ -116,7 +115,7 @@ export function RelatedPanel({ itemRef, onOpen }: { itemRef: string; onOpen?: ()
         action: { label: "Cofnij", run: () => void api("/hub/links", { method: "POST", body: { a: itemRef, b: r.ref, kind: r.kind } }).then(load) },
       });
     } catch (e) {
-      toast(msg(e, "Nie udało się usunąć powiązania."), { tone: "error" });
+      toast(errorMessage(e, "Nie udało się usunąć powiązania."), { tone: "error" });
     }
   };
 
@@ -127,7 +126,7 @@ export function RelatedPanel({ itemRef, onOpen }: { itemRef: string; onOpen?: ()
         <Button onClick={() => setPicking(true)}>Powiąż…</Button>
       </header>
       {failed ? (
-        <div className="row"><Muted>Nie udało się wczytać powiązań.</Muted><Button onClick={load}>Spróbuj ponownie</Button></div>
+        <LoadError message="Nie udało się wczytać powiązań." onRetry={load} />
       ) : rows === null ? (
         <Skeleton lines={1} />
       ) : rows.length === 0 ? (
@@ -141,7 +140,7 @@ export function RelatedPanel({ itemRef, onOpen }: { itemRef: string; onOpen?: ()
                 {label(r.module)}
                 {r.kind !== "manual" ? ` · ${r.direction === "in" && r.kind === "mention" ? "wspomina to" : KIND_LABEL[r.kind]}` : ""}
               </span>
-              <button className="ghost icon-btn" aria-label={`Usuń powiązanie: ${r.title}`} onClick={() => void remove(r)}>✕</button>
+              <CloseButton aria-label={`Usuń powiązanie: ${r.title}`} onClick={() => void remove(r)} />
             </li>
           ))}
         </ul>
@@ -170,7 +169,7 @@ export function TagEditor({ value, onChange, disabled }: { value: string[]; onCh
         {value.map((x) => (
           <span key={x} className="tag">
             #{x}
-            <button className="ghost icon-btn" aria-label={`Usuń tag ${x}`} disabled={disabled} onClick={() => onChange(value.filter((y) => y !== x))}>✕</button>
+            <CloseButton aria-label={`Usuń tag ${x}`} disabled={disabled} onClick={() => onChange(value.filter((y) => y !== x))} />
           </span>
         ))}
         <input
@@ -211,7 +210,7 @@ export function ItemTags({ itemRef }: { itemRef: string }) {
       setTags(await api<string[]>("/hub/tags", { method: "PUT", body: { ref: itemRef, tags: next } }));
     } catch (e) {
       setTags(before);
-      toast(msg(e, "Nie udało się zapisać tagów."), { tone: "error" });
+      toast(errorMessage(e, "Nie udało się zapisać tagów."), { tone: "error" });
     }
   };
   return <TagEditor value={tags} onChange={(n) => void change(n)} />;

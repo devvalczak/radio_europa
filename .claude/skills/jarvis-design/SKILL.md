@@ -119,3 +119,7 @@ i kończy się błędem przy poziomym przepełnieniu na telefonie, błędzie JS 
 zrzuty swojego ekranu (np. złóż je w jedną planszę) — skrypt nie widzi nieczytelnych elementów, złego wyrównania ani tekstu
 zlewającego się z tłem w stanach pustych, błędów i wyłączonych przycisków. Sprawdź też stany: pusty, ładowanie, błąd, dialog otwarty.
 W podsumowaniu napisz, w ilu motywach i na jakich trasach sprawdziłeś; jeśli czegoś nie dało się uruchomić, powiedz to wprost.
+
+## Nie powielaj elementów UI
+
+Powtarzający się wzorzec (znak statusu, przycisk ✕, pole kodu 2FA, „błąd + ponów”, nagłówek karty z akcjami) jest komponentem w `@jarvis/ui`, nie kopią JSX/CSS w kolejnej stronie. Zmieniasz wygląd takiego elementu w jednym miejscu i sprawdzasz we wszystkich motywach. Pełna lista klocków i reguła: `CLAUDE.md` → „Bez duplikacji”.

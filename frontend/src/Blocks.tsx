@@ -1,4 +1,4 @@
-import { ApiError, api, formatWhen, openQuick } from "@jarvis/sdk";
+import { ApiError, api, formatWhen, openQuick, errorInfo } from "@jarvis/sdk";
 import { Button, Muted, confirmDialog, toast } from "@jarvis/ui";
 
 export type BlockData =
@@ -18,7 +18,7 @@ async function runAction(name: string, input: Record<string, unknown> | undefine
       if (!(await confirmDialog(`Potwierdzić akcję ${name}?`))) return;
       await api(`/hub/actions/${name}`, { method: "POST", body: { input: input ?? {}, confirmed: true } });
     } else {
-      toast(e instanceof ApiError && e.info ? e.info : "Nie udało się wykonać akcji.", { tone: "error" });
+      toast(errorInfo(e, "Nie udało się wykonać akcji."), { tone: "error" });
       return;
     }
   }

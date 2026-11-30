@@ -53,6 +53,15 @@ class Hub:
     def __init__(self) -> None:
         self.reset()
 
+    @property
+    def running(self) -> list[dict]:
+        """Status entries of the modules that loaded (the ones a broken module is not among): iterate this, not `modules`."""
+        return [m for m in self.modules if m["status"] == "ok"]
+
+    @property
+    def running_ids(self) -> set[str]:
+        return {m["id"] for m in self.running}
+
     def reset(self) -> None:
         for model in getattr(self, "_item_models", []):  # only what this hub registered, other hubs (tests) keep theirs
             links.ITEM_MODELS.pop(model, None)
@@ -286,7 +295,7 @@ class Hub:
     def assistant_actions(self, db: Session) -> list[ActionDef]:
         """Actions the AI assistant may use right now: manifest `assistant` not false, module loaded, gate open."""
         hidden = self.assistant_hidden(db)
-        ok = {m["id"] for m in self.modules if m["status"] == "ok"}
+        ok = self.running_ids
         return [a for a in self.actions.values() if a.assistant and a.module in ok and a.module not in hidden]
 
     # --- widgets --------------------------------------------------------------------
