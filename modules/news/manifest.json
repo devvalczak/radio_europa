@@ -2,7 +2,7 @@
   "contract": 1,
   "id": "news",
   "name": "Newsy",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Nagłówki z wybranych źródeł RSS i codzienne streszczenie najważniejszych wiadomości przez AI.",
   "permissions": [
     "ai.complete"
@@ -82,5 +82,16 @@
       "description": "Zbiorcze streszczenie nagłówków z kanałów RSS.",
       "order": 40
     }
-  ]
+  ],
+  "brief": {
+    "section": "news",
+    "title": "Wiadomości",
+    "action": "list_headlines",
+    "input": {
+      "hours": 12,
+      "limit": 3
+    },
+    "order": 60,
+    "default": false
+  }
 }

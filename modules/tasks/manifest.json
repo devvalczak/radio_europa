@@ -2,7 +2,7 @@
   "contract": 1,
   "id": "tasks",
   "name": "Zadania",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Zadania z terminami, ważnością i przypomnieniem push.",
   "permissions": [
     "push.send",
@@ -161,5 +161,17 @@
   "nav": {
     "tabbar_default": true,
     "order": 10
+  },
+  "brief": {
+    "section": "tasks",
+    "title": "Zadania",
+    "action": "list_tasks",
+    "input": {
+      "scope": "soon",
+      "days": 2,
+      "limit": 50
+    },
+    "order": 30,
+    "default": true
   }
 }

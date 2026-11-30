@@ -149,6 +149,7 @@ class Hub:
             log.warning("module %s: %s", mid, msg)
         self._check_accepts(manifest, module, actions)
         self._check_ai(manifest, module)
+        self._check_brief(manifest, module, actions)
         gated = bool(manifest.get("assistant", {}).get("gated"))
         if gated and module.assistant_gate is None:
             raise ValueError("assistant.gated needs @module.assistant_access in code")
@@ -157,6 +158,29 @@ class Hub:
             if self.strict_integration:
                 raise ValueError(msg)
             log.warning("module %s: %s", mid, msg)
+
+    def _check_brief(self, manifest: dict, module: Module, actions: dict[str, dict]) -> None:
+        """A section of the morning brief (manifest `brief`): the brief calls this action without asking anyone, so it must
+        only read, and its input must be valid for it. The section id is unique across modules."""
+        spec = manifest.get("brief")
+        if spec is None:
+            return
+        action = actions.get(spec["action"])
+        if action is None:
+            raise ValueError(f"brief: unknown action '{spec['action']}'")
+        if not action.get("readonly") or action.get("confirm"):
+            raise ValueError("brief: the action must be readonly and need no confirmation")
+        model = module.actions[spec["action"]][1]
+        try:
+            if model is not None:
+                model.model_validate(spec.get("input", {}))
+            elif spec.get("input"):
+                raise ValueError("the action takes no input")
+        except (ValidationError, ValueError) as exc:
+            raise ValueError(f"brief: bad input for '{spec['action']}': {str(exc)[:200]}") from exc
+        for other_id, other in self.manifests.items():
+            if other_id != manifest["id"] and other.get("brief", {}).get("section") == spec["section"]:
+                raise ValueError(f"brief: section '{spec['section']}' already declared by module '{other_id}'")
 
     def _check_ai(self, manifest: dict, module: Module) -> None:
         """Functions of the AI settings declared in `ai`: keys unique across the app and not the core's own; a module that

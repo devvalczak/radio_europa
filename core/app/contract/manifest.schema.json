@@ -472,6 +472,41 @@
         }
       }
     },
+    "brief": {
+      "type": "object",
+      "required": [
+        "section",
+        "title",
+        "action"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "section": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{1,31}$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "action": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,47}$"
+        },
+        "input": {
+          "type": "object"
+        },
+        "order": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "default": {
+          "type": "boolean"
+        }
+      }
+    },
     "nav": {
       "type": "object",
       "additionalProperties": false,

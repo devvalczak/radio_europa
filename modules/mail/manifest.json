@@ -2,7 +2,7 @@
   "contract": 1,
   "id": "mail",
   "name": "Poczta",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Podgląd skrzynek e-mail przez IMAP (tylko odczyt), licznik nieprzeczytanych, powiadomienia push i streszczenia AI.",
   "permissions": [
     "push.send",
@@ -96,5 +96,15 @@
       "private": true,
       "order": 50
     }
-  ]
+  ],
+  "brief": {
+    "section": "mail",
+    "title": "Poczta",
+    "action": "list_unread",
+    "input": {
+      "limit": 50
+    },
+    "order": 40,
+    "default": true
+  }
 }

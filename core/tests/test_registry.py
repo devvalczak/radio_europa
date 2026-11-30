@@ -455,3 +455,63 @@ def test_nav_and_dashboard_order_schema():
     validate_manifest({**BASE, "widgets": [{**widget, "dashboard_order": 10}]}, "demo")
     with pytest.raises(ManifestError):
         validate_manifest({**BASE, "widgets": [{**widget, "dashboard_order": -1}]}, "demo")
+
+
+# --- sections of the morning brief (manifest `brief`) ----------------------------------------------------------------------
+class DaysIn(BaseModel):
+    days: int = 1
+
+
+BRIEF = {"section": "stuff", "title": "Rzeczy", "action": "read", "input": {"days": 2}}
+
+
+def make_brief(spec, readonly=True, confirm=False, other=None, model=DaysIn):
+    module = Module()
+    module.action("read", input=model)(lambda ctx, data: [])
+    manifest = {**BASE, "actions": [{"name": "read", "description": "x", "readonly": readonly, "confirm": confirm}], "brief": spec}
+    hub = Hub()
+    for m in other or []:
+        hub.manifests[m["id"]] = m
+    hub.register(validate_manifest(manifest, "demo"), module)
+    hub.modules.append({"id": "demo", "name": "Demo", "status": "ok"})
+    return hub
+
+
+def test_brief_section_is_registered_with_its_call():
+    hub = make_brief(BRIEF)
+    assert registry.brief_sections(hub) == {"stuff": {"module": "demo", "title": "Rzeczy", "href": "#/demo", "action": "demo.read",
+                                                       "input": {"days": 2}, "default": True}}
+
+
+@pytest.mark.parametrize("kwargs,message", [
+    ({"spec": {**BRIEF, "action": "nope"}}, "unknown action"),
+    ({"spec": BRIEF, "readonly": False}, "readonly"),  # the brief calls it without asking anyone
+    ({"spec": BRIEF, "confirm": True}, "readonly"),
+    ({"spec": {**BRIEF, "input": {"days": "tomorrow"}}}, "bad input"),
+    ({"spec": {**BRIEF, "input": {"days": 1}}, "model": None}, "takes no input"),
+    ({"spec": BRIEF, "other": [{**BASE, "id": "other", "brief": BRIEF}]}, "already declared"),
+])
+def test_brief_declaration_must_be_safe_and_valid(kwargs, message):
+    with pytest.raises(ValueError, match=message):
+        make_brief(**kwargs)
+
+
+def test_brief_sections_of_real_modules_keep_their_order_and_defaults(authed):
+    from app.hub import hub
+
+    sections = registry.brief_sections(hub)
+    assert list(sections) == ["weather", "calendar", "tasks", "mail", "shopping", "news"]
+    assert [k for k, v in sections.items() if v["default"]] == ["weather", "calendar", "tasks", "mail", "shopping"]
+    assert sections["tasks"]["input"] == {"scope": "soon", "days": 2, "limit": 50}
+    assert all(hub.actions[v["action"]].readonly for v in sections.values())
+
+
+def test_brief_skips_a_section_whose_module_is_gone(authed):
+    from app.hub import hub
+    from app.registry import brief_sections
+
+    hub.modules[[m["id"] for m in hub.modules].index("weather")]["status"] = "error"
+    try:
+        assert "weather" not in brief_sections(hub)
+    finally:
+        hub.modules[[m["id"] for m in hub.modules].index("weather")]["status"] = "ok"

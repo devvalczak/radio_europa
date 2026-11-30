@@ -88,6 +88,19 @@ def accepts(hub: Hub) -> list[dict]:
     return sorted(out, key=lambda a: (a["order"], a["module"]))
 
 
+def brief_sections(hub: Hub) -> dict[str, dict]:
+    """Sections of the morning brief that modules offer (manifest `brief`): {id: {module, title, href, action ("<module>.<action>"),
+    input, default}}, in `order`. How a section is written stays in the brief module; what to call and when is declared here."""
+    ok = {m["id"] for m in hub.modules if m["status"] == "ok"}
+    found = []
+    for mid, m in hub.manifests.items():
+        b = m.get("brief")
+        if b and mid in ok:
+            found.append((b.get("order", 100), b["section"], {"module": mid, "title": b["title"], "href": f"#/{mid}",
+                          "action": f"{mid}.{b['action']}", "input": dict(b.get("input", {})), "default": b.get("default", True)}))
+    return {sid: spec for _, sid, spec in sorted(found, key=lambda f: (f[0], f[1]))}
+
+
 def nav(hub: Hub) -> list[dict]:
     """Pages for the default tab bar of the phone (manifest `nav.tabbar_default`), in order."""
     ok = {m["id"] for m in hub.modules if m["status"] == "ok"}
