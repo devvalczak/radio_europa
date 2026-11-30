@@ -1,24 +1,22 @@
-import { api, ApiError, openQuick } from "@jarvis/sdk";
+import { api, ApiError, itemLabel, openQuick, useRegistry } from "@jarvis/sdk";
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { Button, Dialog, Menu, Muted, Skeleton, Tag, toast } from "./index";
 
 /* Links and tags shared by every module: the item picker, the "Powiązane" panel and the tag editor.
    All data lives in the core (/hub/links, /hub/tags); modules only place these components on their pages. */
 
-export const MODULE_LABEL: Record<string, string> = {
-  notes: "Notatka", tasks: "Zadanie", calendar: "Wydarzenie", mail: "Poczta", shopping: "Zakupy", alarms: "Alarm", news: "Newsy",
-};
 const KIND_LABEL: Record<string, string> = { mention: "wzmianka w notatce", from: "utworzone z" };
 
 export interface PickedItem { ref: string; module: string; title: string; subtitle?: string; href?: string }
 interface SearchGroup { module: string; module_name: string; items: (Omit<PickedItem, "module"> & { ref?: string })[] }
-const label = (m: string) => MODULE_LABEL[m] ?? m;
+const label = itemLabel; // names of item types come from the manifests (GET /api/hub/registry)
 const msg = (e: unknown, fallback: string) => (e instanceof ApiError ? e.info || e.detail || fallback : fallback);
 
 /** Search dialog that returns one item of any module (the same search as Ctrl+K). Enter picks the highlighted one. */
 export function ItemPicker({ open, onClose, onPick, exclude = [], title = "Wybierz element" }: {
   open: boolean; onClose: () => void; onPick: (item: PickedItem) => void; exclude?: string[]; title?: string;
 }) {
+  useRegistry();
   const [q, setQ] = useState("");
   const [results, setResults] = useState<PickedItem[]>([]);
   const [busy, setBusy] = useState(false);
@@ -86,6 +84,7 @@ interface Related { id: number; ref: string; module: string; kind: string; direc
 
 /** "Powiązane": what this item is linked to (both directions), with "Powiąż…" and removal (with undo). */
 export function RelatedPanel({ itemRef, onOpen }: { itemRef: string; onOpen?: () => void }) {
+  useRegistry();
   const [rows, setRows] = useState<Related[] | null>(null);
   const [picking, setPicking] = useState(false);
   const [failed, setFailed] = useState(false);

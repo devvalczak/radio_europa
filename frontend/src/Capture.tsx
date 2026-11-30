@@ -1,4 +1,4 @@
-import { api, ApiError, clearHashParams, notifyChanged, useHashParam } from "@jarvis/sdk";
+import { api, ApiError, clearHashParams, itemType, notifyChanged, useHashParam } from "@jarvis/sdk";
 import { autofillTask, Button, Card, ErrorText, PageTitle, Tabs, toast } from "@jarvis/ui";
 import { useEffect, useRef, useState } from "react";
 import { errorText, t } from "./i18n";
@@ -101,9 +101,10 @@ export function Capture() {
         // "#praca" in the sentence: the shared tags of the new item (a failure here must not hide that it was saved)
         await api("/hub/tags", { method: "PUT", body: { ref: `${module}:${itemId}`, tags: parsed.tags } }).catch(() => toast(t.capture.tagsFailed, { tone: "error" }));
       }
-      const id = ["notes", "tasks", "calendar"].includes(module) ? itemId : undefined;
+      const it = itemType(module); // modules that declare an item type open a single item from ?id=
+      const id = it ? itemId : undefined;
       // a task written without a priority or a length: the AI (if configured) suggests them, with "Cofnij"
-      if (module === "tasks" && itemId && parsed.priority !== "high" && parsed.priority !== "low" && !parsed.duration_minutes) void autofillTask(itemId, () => notifyChanged("tasks"));
+      if (it?.autofill && parsed.action === `${module}.${it.actions.create}` && itemId && parsed.priority !== "high" && parsed.priority !== "low" && !parsed.duration_minutes) void autofillTask(itemId, () => notifyChanged(module));
       toast(t.capture.saved[parsed.kind], { action: { label: t.quick.open, run: () => (window.location.hash = `#/${module}${id ? `?id=${id}` : ""}`) } });
       setText("");
       setKind(null);
