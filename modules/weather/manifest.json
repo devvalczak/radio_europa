@@ -2,7 +2,7 @@
   "contract": 1,
   "id": "weather",
   "name": "Pogoda",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Aktualna pogoda i prognoza na 5 dni (Open-Meteo, bez klucza API).",
   "widgets": [
     {
@@ -51,7 +51,7 @@
     "title": "Pogoda",
     "action": "get_weather",
     "input": {
-      "days": 1
+      "days": 3
     },
     "order": 10,
     "default": true

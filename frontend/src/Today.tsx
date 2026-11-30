@@ -17,28 +17,39 @@ interface Shopping { items: { id: number; query: string; quantity: string | numb
 
 type State<T> = { data: T | null; error: string; code: string; loading: boolean };
 
-const call = <T,>(name: string, input: object = {}) =>
-  api<{ result: T }>(`/hub/actions/${name}`, { method: "POST", body: { input } }).then((r) => r.result);
+interface TodaySection { id: string; data: unknown; error: { code: string; detail: string } | null }
 
-/** One section loads on its own: a missing or failing module shows its message, the rest of the page works. */
-function useSection<T>(name: string, input: object = {}) {
-  const [s, setS] = useState<State<T>>({ data: null, error: "", code: "", loading: true });
-  const key = JSON.stringify(input);
+/** What the sections show comes from one request: the server composes it from what the modules declare in their manifests
+    (`brief`), so this page names no actions. A section whose module is not running is simply absent; one that fails carries
+    its own error and the rest of the page works. */
+function useToday(ids: string[]) {
+  const [by, setBy] = useState<Record<string, TodaySection> | null>(null);
+  const [failed, setFailed] = useState(false);
+  const key = ids.join(",");
   const load = useCallback(() => {
-    setS((x) => ({ ...x, error: "", loading: true }));
-    call<T>(name, JSON.parse(key))
-      .then((data) => setS({ data, error: "", code: "", loading: false }))
-      .catch((e) =>
-        setS({ data: null, error: e instanceof ApiError ? errorText(e.detail) : t.today.noNetwork, code: e instanceof ApiError ? e.detail : "", loading: false }),
-      );
-  }, [name, key]);
+    api<{ sections: TodaySection[] }>("/m/brief/today", { query: { only: key } })
+      .then((r) => {
+        setBy(Object.fromEntries(r.sections.map((s) => [s.id, s])));
+        setFailed(false);
+      })
+      .catch(() => setFailed(true));
+  }, [key]);
   useEffect(() => {
     load();
     const on = () => load();
     window.addEventListener("jarvis:changed", on);
     return () => window.removeEventListener("jarvis:changed", on);
   }, [load]);
-  return { ...s, reload: load };
+  /** The state of one section in the shape `Section` draws. */
+  const section = <T,>(id: string): State<T> & { reload: () => void } => {
+    const s = by?.[id];
+    if (failed) return { data: null, error: t.today.noNetwork, code: "", loading: false, reload: load };
+    if (!by) return { data: null, error: "", code: "", loading: true, reload: load };
+    if (!s) return { data: null, error: "", code: "", loading: false, reload: load }; // its module is not running
+    if (s.error) return { data: null, error: errorText(s.error.code), code: s.error.code, loading: false, reload: load };
+    return { data: s.data as T, error: "", code: "", loading: false, reload: load };
+  };
+  return { section };
 }
 
 
@@ -78,11 +89,12 @@ export function Today() {
   const greeting = t.greetings[hour < 5 ? 0 : hour < 11 ? 1 : hour < 18 ? 2 : 3];
   const today = dayKey(now);
 
-  const tasks = useSection<Task[]>("tasks.list_tasks", { scope: "open", limit: 100 });
-  const events = useSection<Ev[]>("calendar.list_events", { days: 2 });
-  const mail = useSection<Mail[]>("mail.list_unread", { limit: 50 });
-  const weather = useSection<Weather>("weather.get_weather", { days: 3 });
-  const shopping = useSection<Shopping>("shopping.list_items");
+  const { section } = useToday(["tasks", "calendar", "weather", "mail", "shopping"]);
+  const tasks = section<Task[]>("tasks");
+  const events = section<Ev[]>("calendar");
+  const mail = section<Mail[]>("mail");
+  const weather = section<Weather>("weather");
+  const shopping = section<Shopping>("shopping");
 
   const setDone = async (task: Task, done: boolean) => {
     try {

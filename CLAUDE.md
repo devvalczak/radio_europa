@@ -134,6 +134,9 @@ która może się cicho zepsuć, dostaje test diagnostyczny.
   nigdy dwa razy na dzień; zapis ustawień po godzinie briefu = pierwszy jutro). Składany **bez AI** z akcji tylko-do-odczytu innych
   modułów, które deklarują sekcję w manifeście (`brief`: akcja, argumenty, kolejność; `ctx.call`, uprawnienie `hub.call`), wysyłany z zadania w tle `brief.send` (nie z pętli przypomnień — pogoda może raz
   sięgnąć do sieci). W push poczta to tylko liczba (ekran blokady); nadawcy/tematy tylko na stronie. Nowa sekcja = `brief` w manifeście modułu + piszący po id sekcji w `BUILDERS`.
+  Te same deklaracje składa jeden endpoint `GET /api/m/brief/today?only=…` (surowy wynik akcji albo błąd per sekcja; moduł, który nie działa, nie ma sekcji):
+  z niego biorą dane ekran „Dziś” (`frontend/src/Today.tsx`) i kafelek „Dzisiaj” (`modules/brief/frontend/today.tsx`), więc frontend nie woła akcji po nazwach
+  (rysuje sekcje po id: tasks, calendar, weather, mail, shopping; odhaczenie, „Cofnij” i „Na jutro” zadań to dalej trasy modułu zadań).
 - **Wyszukiwanie** (Ctrl+K): hak `@module.search` (wpisany w `items[].capabilities`; nie dla AI), `GET /api/hub/search`, filtr
   `text_match` z `app.sdk`; wynik ma `href` `#/<moduł>?id=N`, strona czyta go `useHashParam` i woła `clearHashParams` (`@jarvis/sdk`).
 - **Wydarzenia cykliczne w Jarvisie** (`core/app/recurrence.py`, `modules/calendar/backend/series.py`): reguła (`repeat`: daily, weekdays, weekly,

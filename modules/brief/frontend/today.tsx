@@ -10,8 +10,9 @@ interface Task { id: number; title: string; due: string | null; all_day: boolean
 interface Ev { id: number; title: string; start: string; all_day: boolean }
 
 const t = createT(pl);
-const call = <T,>(name: string, input: object) =>
-  api<{ result: T }>(`/hub/actions/${name}`, { method: "POST", body: { input } }).then((r) => r.result);
+interface Section<T> { id: string; data: T | null; error: { code: string } | null }
+// one request: the server composes the sections from what the modules declare in their manifests (`brief`)
+const sections = () => api<{ sections: Section<unknown>[] }>("/m/brief/today", { query: { only: "tasks,calendar" } }).then((r) => r.sections);
 const tz = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "Europe/Warsaw";
 
 export function TodayTile() {
@@ -26,10 +27,12 @@ export function TodayTile() {
   }, []);
 
   const load = useCallback(() => {
-    Promise.all([call<Task[]>("tasks.list_tasks", { scope: "open", limit: 100 }), call<Ev[]>("calendar.list_events", { days: 2 })])
-      .then(([a, b]) => {
-        setTasks(a);
-        setEvents(b);
+    sections()
+      .then((list) => {
+        const a = list.find((s) => s.id === "tasks"), b = list.find((s) => s.id === "calendar");
+        if (a?.error || b?.error) throw new Error("section failed");
+        setTasks((a?.data as Task[] | undefined) ?? []);
+        setEvents((b?.data as Ev[] | undefined) ?? []);
         setFailed(false);
       })
       .catch(() => setFailed(true));

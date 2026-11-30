@@ -85,17 +85,25 @@ def _sections_meta() -> list[dict]:
 
 
 # --- composing ----------------------------------------------------------------------------------------------------
-def _call(ctx: Ctx, action: str, data: dict | None = None) -> Any:
-    """A read-only action of another module; None when that module is missing, off or failing (the brief goes on)."""
+def _run(ctx: Ctx, action: str, data: dict | None = None) -> tuple[Any, dict | None]:
+    """A read-only action of another module: (result, None), or (None, {code, detail}) when that module is missing, off or
+    failing, so one broken section never takes the others down."""
     if action not in hub.actions:
-        return None
+        return None, {"code": "unavailable", "detail": ""}
     try:
-        return ctx.call(action, data or {})
+        return ctx.call(action, data or {}), None
     except (HubError, ActionError) as exc:
-        log.info("brief: %s skipped (%s)", action, getattr(exc, "code", type(exc).__name__))
+        code = getattr(exc, "code", type(exc).__name__)
+        log.info("brief: %s skipped (%s)", action, code)
+        return None, {"code": code, "detail": str(exc)[:200]}
     except Exception:
         log.exception("brief: %s failed", action)
-    return None
+        return None, {"code": "failed", "detail": ""}
+
+
+def _call(ctx: Ctx, action: str, data: dict | None = None) -> Any:
+    """Only the result of `_run`: None when the action is unavailable (the brief goes on without that section)."""
+    return _run(ctx, action, data)[0]
 
 
 def _local(iso: str | None, tz: ZoneInfo) -> datetime | None:
@@ -271,6 +279,23 @@ def put_settings(body: SettingsIn, db: Session = Depends(get_db)):
     db.add(s)
     db.commit()
     return _settings_out(s)
+
+
+@router.get("/today")
+def today(only: str = "", db: Session = Depends(get_db)):
+    """What the screens "Dziś" and the "Dzisiaj" tile show, composed in one place from what the modules declare in their
+    manifests (`brief`): per section the raw result of the module's read-only action, or the error it gave. A module that is
+    not running is simply not in the list. `only`: comma-separated section ids (the tile needs two). Login required; this is
+    the user's own view (mail shows who wrote), not something for the AI."""
+    wanted = {x for x in only.split(",") if x}
+    ctx = Ctx(db, "brief", hub)
+    out = []
+    for sid, spec in sections().items():
+        if wanted and sid not in wanted:
+            continue
+        data, error = _run(ctx, spec["action"], spec["input"])
+        out.append({"id": sid, "module": spec["module"], "title": spec["title"], "href": spec["href"], "data": data, "error": error})
+    return {"sections": out}
 
 
 @router.get("/preview")
