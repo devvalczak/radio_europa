@@ -10,6 +10,10 @@ from app.contract import ManifestError, validate_manifest
 from app.hub import Hub
 from app.sdk import Module
 
+class Thing:  # stands in for the ORM class of the item type
+    pass
+
+
 BASE = {"contract": 1, "id": "demo", "name": "Demo", "version": "1.0.0"}
 ITEM = {"type": "thing", "label": "Rzecz", "href": "#/demo?id={id}"}
 
@@ -18,7 +22,7 @@ class IdIn(BaseModel):
     id: int
 
 
-def make(manifest_extra=None, hooks=(), actions=(), gate=False, strict=False):
+def make(manifest_extra=None, hooks=(), actions=(), gate=False, strict=False, bind=True):
     """A Hub with one module `demo`; `hooks` names the Module hooks to set in code."""
     module = Module()
     for name in hooks:
@@ -32,6 +36,8 @@ def make(manifest_extra=None, hooks=(), actions=(), gate=False, strict=False):
         module.action(name, input=IdIn)(lambda ctx, data: {})
     if gate:
         module.assistant_access(lambda ctx: True)
+    if bind and (manifest_extra or {}).get("items"):
+        module.item(Thing)
     manifest = {**BASE, "permissions": ["push.send"], **(manifest_extra or {})}
     manifest["actions"] = manifest.get("actions") or [{"name": a, "description": "x"} for a in actions]
     hub = Hub()
@@ -85,6 +91,11 @@ def test_undeclared_hooks_warn_then_fail_when_strict(caplog):
 
 def test_search_alone_needs_no_item_declaration():
     make(hooks=["search"], strict=True)  # global search hits can be external links (news): no item type
+
+
+def test_item_needs_its_orm_class_in_code():
+    with pytest.raises(ValueError, match="module.item"):
+        make({"items": [ITEM]}, bind=False)
 
 
 def test_item_actions_must_exist_and_take_the_id():

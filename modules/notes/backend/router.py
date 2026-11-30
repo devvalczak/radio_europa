@@ -15,6 +15,7 @@ from .text import derive_title, snippet
 
 router = APIRouter()
 module = Module(router=router)
+module.item(Note)
 
 
 class NoteIn(BaseModel):
@@ -122,7 +123,6 @@ def update_note(note_id: int, body: NoteIn, db: Session = Depends(get_db)):
 @router.delete("/{note_id}", status_code=204)
 def delete_note(note_id: int, db: Session = Depends(get_db)):
     db.delete(_get(db, note_id))
-    links.forget(db, "notes", note_id)
     db.commit()
 
 

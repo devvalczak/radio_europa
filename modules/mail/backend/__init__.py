@@ -20,6 +20,7 @@ HOST_RE = re.compile(r"^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$")
 
 router = APIRouter()
 module = Module(router=router)
+module.item(MailMessage)
 
 
 class AccountIn(BaseModel):
@@ -119,7 +120,7 @@ def _stored_password(acc: MailAccount) -> str:
 @router.delete("/accounts/{account_id}", status_code=204)
 def delete_account(account_id: int, db: Session = Depends(get_db)):
     acc = _get(db, account_id)
-    db.query(MailMessage).filter(MailMessage.account_id == account_id).delete()
+    service.drop_messages(db, MailMessage.account_id == account_id)
     db.delete(acc)
     db.commit()
 

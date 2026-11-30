@@ -15,7 +15,7 @@ from pydantic import AwareDatetime, BaseModel, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app import ai, links
+from app import ai
 from app.db import get_db
 from app.sdk import (ActionError, AgendaItem, ButtonSpec, ButtonsBlock, Check, Ctx, ListBlock, ListItem, Module, Reminder, StatBlock,
                      TextBlock, WidgetOpts, text_match)
@@ -26,6 +26,7 @@ from .recurrence import next_due
 
 router = APIRouter()  # /api/m/tasks, login required
 module = Module(router=router)
+module.item(Task)
 
 PRIORITY_RANK = {"high": 0, "normal": 1, "low": 2}
 MAX_REMIND_MINUTES = 7 * 24 * 60
@@ -247,7 +248,6 @@ def autofill(task_id: int, db: Session = Depends(get_db)):
 @router.delete("/{task_id}", status_code=204)
 def delete_task(task_id: int, db: Session = Depends(get_db)):
     db.delete(_get(db, task_id))
-    links.forget(db, "tasks", task_id)
     db.commit()
 
 
@@ -257,7 +257,6 @@ def clear_done(db: Session = Depends(get_db)):
     rows = db.scalars(select(Task).where(Task.done.is_(True))).all()
     for t in rows:
         db.delete(t)
-        links.forget(db, "tasks", t.id)
     db.commit()
     return {"deleted": len(rows)}
 

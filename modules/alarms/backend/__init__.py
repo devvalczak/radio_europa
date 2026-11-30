@@ -7,7 +7,6 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import links
 from app.db import get_db
 from app.sdk import (ActionError, AgendaItem, ButtonSpec, ButtonsBlock, Check, Ctx, ListBlock, ListItem, Module, Reminder, TextBlock, WidgetOpts,
                      text_match)
@@ -21,6 +20,7 @@ TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
 router = APIRouter()
 module = Module(router=router)
+module.item(Alarm)
 
 
 class AlarmIn(BaseModel):
@@ -116,7 +116,6 @@ def update_alarm(alarm_id: int, body: AlarmIn, db: Session = Depends(get_db)):
 @router.delete("/{alarm_id}", status_code=204)
 def delete_alarm(alarm_id: int, db: Session = Depends(get_db)):
     db.delete(_get(db, alarm_id))
-    links.forget(db, "alarms", alarm_id)
     db.commit()
 
 

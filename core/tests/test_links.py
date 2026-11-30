@@ -192,3 +192,48 @@ def test_link_actions_are_marked_for_the_assistant(client):
     acts = {k: v for k, v in hub.actions.items() if k.startswith("links.")}
     assert {k for k, v in acts.items() if v.readonly} == {"links.list_tags", "links.find_by_tag", "links.list_links"}
     assert not acts["links.link"].readonly and not acts["links.set_tags"].readonly  # asking the user first
+
+
+# --- one deletion path: deleting a declared item model forgets its links and tags -----------------------------------
+def test_deleting_through_an_action_forgets_links_and_tags(authed):
+    """calendar.delete_event used to be the only path with a hand-written forget; now every path goes through the model."""
+    ev = authed.post("/api/m/calendar", json={"title": "Spotkanie", "start": "2030-01-01T10:00:00Z"}).json()["id"]
+    n = _note(authed)
+    authed.post("/api/hub/links", json={"a": f"calendar:{ev}", "b": f"notes:{n}"})
+    authed.put("/api/hub/tags", json={"ref": f"calendar:{ev}", "tags": ["pilne"]})
+    r = authed.post("/api/hub/actions/calendar.delete_event", json={"input": {"id": ev}, "confirmed": True})
+    assert r.status_code == 200
+    assert authed.get("/api/hub/links", params={"ref": f"notes:{n}"}).json() == []
+    assert authed.get("/api/hub/tags").json() == []
+
+
+def test_bulk_delete_helpers_forget_links_and_tags(authed):
+    """A bulk DELETE skips the ORM event, so the callers forget the ids first (mail cache, calendar source removal)."""
+    from datetime import UTC, datetime
+
+    from app import db as app_db
+    from app.models import EntityTag
+    from modules.calendar.backend import sync
+    from modules.calendar.backend.models import CalendarSource, Event
+    from modules.mail.backend import service
+    from modules.mail.backend.models import MailAccount, MailMessage
+
+    with app_db.SessionLocal() as s:
+        acc = MailAccount(label="A", host="h", username="u", password_enc="x")
+        src = CalendarSource(kind="ics", label="S", url_enc="x", created_at=datetime.now(UTC).replace(tzinfo=None))
+        s.add_all([acc, src])
+        s.flush()
+        now = datetime.now(UTC).replace(tzinfo=None)
+        m1, m2 = (MailMessage(account_id=acc.id, uid=u, received=now) for u in (1, 2))
+        e1 = Event(title="z", start=now, source_id=src.id)
+        e2 = Event(title="wlasne", start=now)
+        s.add_all([m1, m2, e1, e2])
+        s.flush()
+        s.add_all([EntityTag(module="mail", item_id=m1.id, tag="a"), EntityTag(module="mail", item_id=m2.id, tag="b"),
+                   EntityTag(module="calendar", item_id=e1.id, tag="c"), EntityTag(module="calendar", item_id=e2.id, tag="d")])
+        s.commit()
+        ids = (m1.id, m2.id, e1.id, e2.id)
+        service.drop_messages(s, MailMessage.id == ids[0])
+        sync.remove_source(s, src)
+        tags = {(t.module, t.item_id) for t in s.query(EntityTag).all()}
+    assert tags == {("mail", ids[1]), ("calendar", ids[3])}  # only the untouched items keep their tags

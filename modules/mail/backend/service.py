@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from app import crypto
+from app import crypto, links
 from app.sdk import ActionError, Ctx, Reminder
 from app.timeutil import utcnow
 
@@ -83,6 +83,12 @@ def _describe_failure(exc: Exception, account_id: int) -> str:
     return f"Nieoczekiwany błąd synchronizacji ({type(exc).__name__})."
 
 
+def drop_messages(db: Session, *conditions) -> None:
+    """Bulk delete of cached messages. A bulk DELETE skips the ORM delete event, so their links and tags go first."""
+    links.forget_many(db, "mail", db.scalars(select(MailMessage.id).where(*conditions)).all())
+    db.execute(delete(MailMessage).where(*conditions))
+
+
 def sync_account(db: Session, acc: MailAccount, *, quiet: bool = False) -> list[NewMail]:
     """Refresh one account's cache. Failures are recorded on the account, never raised.
     Returns messages that deserve a notification (empty when `quiet` or on the first sync)."""
@@ -92,7 +98,7 @@ def sync_account(db: Session, acc: MailAccount, *, quiet: bool = False) -> list[
             validity, unseen, server_uids = box.uidvalidity, box.unseen(), sorted(box.all_uids())
             first = acc.last_synced is None or (acc.uidvalidity is not None and validity != acc.uidvalidity)
             if first:  # new account, or the server renumbered the mailbox: start over
-                db.execute(delete(MailMessage).where(MailMessage.account_id == acc.id))
+                drop_messages(db, MailMessage.account_id == acc.id)
                 wanted = server_uids[-FIRST_SYNC:]
             else:
                 wanted = [u for u in server_uids if u > acc.last_uid]
@@ -129,7 +135,7 @@ def sync_account(db: Session, acc: MailAccount, *, quiet: bool = False) -> list[
             msg.seen = uid not in unseen
     db.flush()
     keep_ids = db.scalars(select(MailMessage.id).where(MailMessage.account_id == acc.id).order_by(MailMessage.received.desc()).limit(KEEP)).all()
-    db.execute(delete(MailMessage).where(MailMessage.account_id == acc.id, MailMessage.id.not_in(keep_ids)))
+    drop_messages(db, MailMessage.account_id == acc.id, MailMessage.id.not_in(keep_ids))
 
     acc.uidvalidity = validity
     acc.last_uid = max(server_uids) if server_uids else 0

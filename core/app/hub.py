@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from .db import SessionLocal
 from .models import AuditLog
+from . import links
 from .sdk import AUTO_FIELDS, Ctx, Module, WidgetOpts
 
 log = logging.getLogger("jarvis.hub")
@@ -53,6 +54,9 @@ class Hub:
         self.reset()
 
     def reset(self) -> None:
+        for model in getattr(self, "_item_models", []):  # only what this hub registered, other hubs (tests) keep theirs
+            links.ITEM_MODELS.pop(model, None)
+        self._item_models: list[type] = []
         self.modules: list[dict] = []  # status entries for every module found, ok or not
         self.manifests: dict[str, dict] = {}
         self.actions: dict[str, ActionDef] = {}
@@ -120,6 +124,8 @@ class Hub:
         items = manifest.get("items", [])
         in_code = {cap for cap, attr in HOOK_CAPABILITIES.items() if getattr(module, attr)}
         if items:
+            if module.item_model is None:
+                raise ValueError("manifest `items` needs `module.item(Model)` in code (the ORM class of the item)")
             declared = set(items[0].get("capabilities", []))
             if declared != in_code:
                 raise ValueError(f"item capabilities differ: manifest={sorted(declared)} code={sorted(in_code)}")
@@ -164,6 +170,9 @@ class Hub:
             self.subscribers.setdefault(event, []).append((mid, fn))
         for t in manifest.get("tasks", []):
             self.tasks.append((mid, t["id"], t["every"], module.tasks[t["id"]]))
+        if module.item_model is not None:
+            links.ITEM_MODELS[module.item_model] = mid
+            self._item_models.append(module.item_model)
         if module.reminder_hook:
             self.reminder_hooks.append((mid, module.reminder_hook))
         if module.assistant_gate:

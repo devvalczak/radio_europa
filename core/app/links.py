@@ -8,9 +8,10 @@ import re
 from datetime import UTC
 from typing import TYPE_CHECKING
 
-from sqlalchemy import and_, delete, func, or_, select
+from sqlalchemy import and_, delete, event, func, or_, select
 from sqlalchemy.orm import Session
 
+from .db import Base
 from .models import EntityLink, EntityTag
 from .widgets import ListItem
 
@@ -122,12 +123,37 @@ def related(hub: "Hub", db: Session, ref: str, exclude: set[str] | None = None) 
     return out
 
 
+# ORM class of each module's declared item type -> module id. Filled by Hub.register from manifest `items` and
+# `Module.item(Model)`; deleting such an object (route, action, sync: any path through the session) forgets its links.
+ITEM_MODELS: dict[type, str] = {}
+_CHUNK = 400
+
+
+def _forget(execute, module: str, ids: list[int]) -> None:
+    for i in range(0, len(ids), _CHUNK):
+        part = ids[i:i + _CHUNK]
+        execute(delete(EntityLink).where(or_(
+            and_(EntityLink.src_module == module, EntityLink.src_id.in_(part)),
+            and_(EntityLink.dst_module == module, EntityLink.dst_id.in_(part)))))
+        execute(delete(EntityTag).where(EntityTag.module == module, EntityTag.item_id.in_(part)))
+
+
 def forget(db: Session, module: str, item_id: int) -> None:
-    """Call when an item is deleted: removes its links and tags. Commit is the caller's."""
-    db.execute(delete(EntityLink).where(or_(
-        and_(EntityLink.src_module == module, EntityLink.src_id == item_id),
-        and_(EntityLink.dst_module == module, EntityLink.dst_id == item_id))))
-    db.execute(delete(EntityTag).where(EntityTag.module == module, EntityTag.item_id == item_id))
+    """Removes an item's links and tags. Deleting a declared item model through the session does this by itself;
+    call it only for rows removed another way. Commit is the caller's."""
+    _forget(db.execute, module, [item_id])
+
+
+def forget_many(db: Session, module: str, item_ids) -> None:
+    """Same for many items. Use before a bulk `delete(Model).where(...)`, which skips the ORM delete event."""
+    _forget(db.execute, module, list(item_ids))
+
+
+@event.listens_for(Base, "after_delete", propagate=True)
+def _on_item_deleted(mapper, connection, target) -> None:
+    module = ITEM_MODELS.get(type(target))
+    if module is not None:
+        _forget(connection.execute, module, [mapper.primary_key_from_instance(target)[0]])
 
 
 def purge_orphans(hub: "Hub", db: Session) -> int:
