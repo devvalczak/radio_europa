@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from app import ai
 from app.db import get_db
+from app.hub import hub
 from app.sdk import (ActionError, AgendaItem, ButtonSpec, ButtonsBlock, Check, Ctx, ListBlock, ListItem, Module, Reminder, StatBlock,
                      TextBlock, WidgetOpts, text_match)
 from app.timeutil import iso_z, to_utc_naive, utcnow
@@ -96,6 +97,12 @@ def _get(db: Session, task_id: int) -> Task:
     return t
 
 
+def _emit(db: Session):
+    """The events of this module for code that has no Ctx (the HTTP routes): the page, the notification button and the
+    assistant all announce the same task_created / task_done."""
+    return Ctx(db, "tasks", hub).emit
+
+
 def _create(db: Session, body: TaskIn, emit=None) -> dict:
     t = Task(created_at=utcnow())
     _apply(t, body)
@@ -156,7 +163,7 @@ def list_tasks(done: bool = False, limit: int = Query(200, ge=1, le=500), db: Se
 
 @router.post("", status_code=201)
 def create_task(body: TaskIn, db: Session = Depends(get_db)):
-    return _create(db, body)
+    return _create(db, body, emit=_emit(db))
 
 
 @router.get("/{task_id}")
@@ -178,7 +185,7 @@ class DoneIn(BaseModel):
 
 @router.post("/{task_id}/done")
 def mark_done(task_id: int, body: DoneIn, db: Session = Depends(get_db)):
-    return _set_done(db, _get(db, task_id), body.done)
+    return _set_done(db, _get(db, task_id), body.done, emit=_emit(db))
 
 
 class SnoozeIn(BaseModel):

@@ -515,3 +515,52 @@ def test_brief_skips_a_section_whose_module_is_gone(authed):
         assert "weather" not in brief_sections(hub)
     finally:
         hub.modules[[m["id"] for m in hub.modules].index("weather")]["status"] = "ok"
+
+
+# --- events: the page, the notification button and the action announce the same thing ---------------------------------------
+@pytest.fixture()
+def probe():
+    """A listener on the hub bus, as a module with `@module.on` would be."""
+    from app.hub import hub
+
+    seen = []
+    keys = ("tasks.task_created", "tasks.task_done", "calendar.event_created")
+    for k in keys:
+        hub.subscribers.setdefault(k, []).append(("probe", lambda ctx, payload, k=k: seen.append((k, payload))))
+    yield seen
+    for k in keys:
+        hub.subscribers[k] = [s for s in hub.subscribers[k] if s[0] != "probe"]
+
+
+def test_task_events_are_the_same_from_the_page_and_from_the_action(authed, probe):
+    page = authed.post("/api/m/tasks", json={"title": "Z trasy"}).json()
+    act = authed.post("/api/hub/actions/tasks.add_task", json={"input": {"title": "Z akcji"}}).json()["result"]
+    created = [p for k, p in probe if k == "tasks.task_created"]
+    assert [sorted(p) for p in created] == [["due", "id", "title"]] * 2
+    assert [p["id"] for p in created] == [page["id"], act["id"]]
+    probe.clear()
+    authed.post(f"/api/m/tasks/{page['id']}/done", json={"done": True})  # also what the notification button calls
+    authed.post("/api/hub/actions/tasks.complete_task", json={"input": {"id": act["id"]}})
+    done = [p for k, p in probe if k == "tasks.task_done"]
+    assert [p["id"] for p in done] == [page["id"], act["id"]] and all(sorted(p) == ["id", "title"] for p in done)
+    probe.clear()
+    authed.post(f"/api/m/tasks/{page['id']}/done", json={"done": True})  # already done: nothing new happened
+    assert probe == []
+
+
+def test_event_created_is_the_same_from_the_page_and_from_the_action(authed, probe):
+    body = {"title": "Spotkanie", "start": "2030-01-01T10:00:00Z"}
+    page = authed.post("/api/m/calendar", json=body).json()
+    act = authed.post("/api/hub/actions/calendar.create_event", json={"input": body}).json()["result"]
+    got = [p for k, p in probe if k == "calendar.event_created"]
+    assert [p["id"] for p in got] == [page["id"], act["id"]] and all(sorted(p) == ["id", "start", "title"] for p in got)
+
+
+def test_a_failing_listener_does_not_break_the_page(authed):
+    from app.hub import hub
+
+    hub.subscribers.setdefault("tasks.task_created", []).append(("bad", lambda ctx, payload: 1 / 0))
+    try:
+        assert authed.post("/api/m/tasks", json={"title": "Mimo błędu"}).status_code == 201
+    finally:
+        hub.subscribers["tasks.task_created"] = [s for s in hub.subscribers["tasks.task_created"] if s[0] != "bad"]

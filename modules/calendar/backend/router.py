@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from app import crypto
 from app.db import get_db
+from app.hub import hub
 from app.sdk import ActionError, AgendaItem, ButtonSpec, ButtonsBlock, Check, Ctx, ListBlock, ListItem, Module, Reminder, TextBlock, WidgetOpts, text_match
 from app.timeutil import iso_z, to_utc_naive, utcnow
 
@@ -334,7 +335,7 @@ def _create(ctx_db: Session, body: EventIn, emit=None) -> dict:
 
 @router.post("", status_code=201)
 def create_event(body: EventIn, db: Session = Depends(get_db)):
-    return _create(db, body)
+    return _create(db, body, emit=Ctx(db, "calendar", hub).emit)  # the same event_created as the action
 
 
 @router.get("/{event_id}")
