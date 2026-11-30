@@ -4,7 +4,7 @@ Osobisty dashboard „do daily użycia" — rdzeń + wtyczki (moduły): logowani
 (z CalDAV i Google iCal), zadania, poranny brief, pogoda, newsy, alarmy, poczta, zakupy, asystent AI, konsola SSH, kopie zapasowe.
 Docker + tunel Cloudflare.
 
-**Pierwsze uruchomienie na laptopie: [docs/URUCHOMIENIE.md](docs/URUCHOMIENIE.md)** (krok po kroku, z telefonem i rozwiązywaniem problemów).
+**Pierwsze uruchomienie na laptopie: [docs/PRODUCTION.md](docs/PRODUCTION.md)** (krok po kroku, z telefonem i rozwiązywaniem problemów). Rozwój na Macu: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 ## Architektura
 
@@ -34,7 +34,7 @@ make up       # http://localhost:8080
 Przy pierwszym wejściu podaj token z `make init` i wybierz login oraz hasło (min. 12 znaków).
 Jeśli pod `http://localhost` logowanie wraca do ekranu logowania, ustaw w `.env` `JARVIS_COOKIE_SECURE=false` (tylko lokalnie).
 Dane (SQLite) leżą w `./data` (kontener pisze jako UID 1000: w razie `PermissionError` — `sudo chown -R 1000:1000 data`).
-Aktualizacja: `make backup && git pull && make up` (migracje wykonują się same). Szczegóły: [docs/URUCHOMIENIE.md](docs/URUCHOMIENIE.md).
+Aktualizacja: `make backup && git pull && make up` (migracje wykonują się same). Szczegóły: [docs/PRODUCTION.md](docs/PRODUCTION.md).
 
 ### Kopie zapasowe i 2FA
 
@@ -120,7 +120,7 @@ Na hoście tylko Docker i VS Code — Python, Node, git i make są w kontenerze 
 - **Sam terminal:** `make dev` (backend + Vite w Dockerze, przeładowanie po zapisie), `make dev-test`, `make dev-build`, `make dev-down`.
 - **Bez Dockera** (Linux / Python 3.12 + Node 22): `make dev-local-init`, potem `make dev-local`.
 
-Szczegóły: [docs/URUCHOMIENIE.md, punkt 11](docs/URUCHOMIENIE.md#11-tryb-deweloperski-macos-docker-vs-code). Produkcja: Docker na Linuxie (`make init` / `make up`).
+Szczegóły: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). Produkcja: Docker na Linuxie (`make init` / `make up`, [docs/PRODUCTION.md](docs/PRODUCTION.md)).
 
 ## Stan i znane ograniczenia
 

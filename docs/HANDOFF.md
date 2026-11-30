@@ -11,7 +11,7 @@ Stan na koniec ostatniej sesji. Czytaj razem z `CLAUDE.md` (zasady, komendy, pu�
   użytkownik sam nie wklei wyniku.
 - **Środowisko pracy użytkownika:** macOS + VS Code, **bez Pythona/Node na hoście** — rozwój w kontenerze (`dev/Dockerfile`,
   `docker-compose.dev.yml`, `.devcontainer/`, `make dev` albo „Reopen in Container” + `make dev-local`). Produkcja: Linux + Docker.
-  Instrukcje: `docs/URUCHOMIENIE.md` (punkty 1–10 produkcja, 11 dev).
+  Instrukcje: `docs/PRODUCTION.md` (produkcja) i `docs/DEVELOPMENT.md` (dev).
 - Backend: 522 testy (`make test`), frontend: `cd frontend && npm run build`, E2E `frontend/scripts/e2e-smoke.mjs` (konto → pulpit → kopia → Diagnostyka →
   powiązanie zadania z notatką → zadanie w kalendarzu). Ostatnia migracja: `0017_mail_ids_never_reused` (0014 linki i tagi, 0015 priorytet i czas zadań, 0016 połączenia AI,
   0017 AUTOINCREMENT dla `mail_messages`). Integracja przez manifest (sekcja 4a) jest scalona do `main` (na prośbę użytkownika); gałąź robocza i `main` są zgodne.
@@ -126,11 +126,11 @@ Po analizie kodu i przejściu przez uruchomioną aplikację (desktop + telefon) 
 Do listy poniżej doszły: przyciski w powiadomieniach (Android/desktop; iOS ich nie pokaże), share target i skróty PWA po instalacji,
 Web Speech (dyktowanie), ekran startowy „Dziś” na telefonie oraz AI w „Dodaj zdaniem” i dodawanie z rozmowy w asystencie
 (sprawdzone tylko na nagranych odpowiedziach i lokalnym fałszywym serwerze zgodnym z OpenAI, nie u żywego dostawcy).
-Instrukcja dla użytkownika krok po kroku: **`docs/URUCHOMIENIE.md`**. Sandbox nie ma Dockera ani dostępu do tych usług:
+Instrukcja dla użytkownika krok po kroku: **`docs/PRODUCTION.md`** (dev: `docs/DEVELOPMENT.md`). Sandbox nie ma Dockera ani dostępu do tych usług:
 - Połączenie z komputerem użytkownika: `list_computer_folders` → `request_computer_folder` (Remote Control); jeśli się nie da —
   komendy do uruchomienia i czekanie na wklejone wyniki.
 - Pierwszy build obrazów (produkcyjnych i `dev/Dockerfile`) — błędy Dockerfile/compose to pierwsze poprawki.
-- **Diagnostyka** (`#/debug`): Open-Meteo (`modules/weather/backend/service.py`), EMMA (punkt 9 URUCHOMIENIE: `emma_probe.py` w
+- **Diagnostyka** (`#/debug`): Open-Meteo (`modules/weather/backend/service.py`), EMMA (punkt 9 w `docs/PRODUCTION.md`: `emma_probe.py` w
   kontenerze, popraw selektory, zamień fixture'y na prawdziwe strony), IMAP Gmail (hasło aplikacji, TLS), push (sekcja „To urządzenie”),
   konsola SSH przez Caddy/cloudflared, CalDAV (iCloud przekierowuje na `pXX-caldav.icloud.com`), tajny adres iCal Google, push
   porannego briefu, przypomnienia zadań, `make backup`/`make restore`, Cloudflare (`make up-quick` / `up-tunnel`, Access z Bypass dla

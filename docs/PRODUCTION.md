@@ -1,11 +1,9 @@
-# Uruchomienie Jarvisa (krok po kroku)
+# Jarvis: uruchomienie produkcyjne (krok po kroku)
 
-Dwa tryby:
-- **Produkcja: Linux + Docker** (punkty 1–10) — docelowy laptop, działa 24/7, dostęp z telefonu przez Cloudflare.
-- **Rozwój: macOS + Docker + VS Code** ([punkt 11](#11-tryb-deweloperski-macos-docker-vs-code)) — bez instalowania Pythona i Node,
-  przeładowanie po każdej zmianie kodu.
+**Produkcja: Linux + Docker** — docelowy laptop, działa 24/7, dostęp z telefonu przez Cloudflare.
+Pisanie i testowanie zmian (macOS + Docker + VS Code, bez Pythona i Node na hoście): [DEVELOPMENT.md](DEVELOPMENT.md).
 
-Produkcja: dla laptopa z Linuxem (Ubuntu/Debian/Mint; ≤ 8 GB RAM wystarczy). Całość działa w Dockerze: nie instalujesz Pythona ani Node.js.
+Dla laptopa z Linuxem (Ubuntu/Debian/Mint; ≤ 8 GB RAM wystarczy). Całość działa w Dockerze: nie instalujesz Pythona ani Node.js.
 Czas: ok. 15 minut, z czego większość to pierwsze budowanie obrazów.
 
 > Uwaga: to pierwsze uruchomienie w historii projektu. Testy, build i E2E przechodzą w CI, ale samych obrazów Dockera
@@ -92,7 +90,7 @@ Port 8080 słucha tylko na `127.0.0.1` — z telefonu w tej samej sieci Wi‑Fi 
 
 ```bash
 make up          # start / restart po zmianie .env
-make down        # zatrzymanie (dane zostają w ./data)
+make down        # zatrzymanie (dane zostają w ./data; zatrzymuje też Ollamę i tunele)
 make logs        # logi; w aplikacji: Dziennik
 make backup      # kopia bazy teraz (oprócz automatycznej co 24 h)
 ```
@@ -100,17 +98,21 @@ make backup      # kopia bazy teraz (oprócz automatycznej co 24 h)
 ### Lokalny model AI (Ollama)
 
 ```bash
-make up-ai       # to samo co make up + kontener Ollamy (modele w ./data/ollama)
-make dev-ai      # w trybie deweloperskim (modele w wolumenie Dockera `ollama`)
+make up-ai                      # to samo co make up + kontener Ollamy (modele w ./data/ollama)
+make ai-pull m=qwen2.5:3b       # opcjonalnie: pobranie wybranego modelu z terminala
 ```
 
-Potem **Ustawienia → AI → Modele lokalne**: pobierz model z listy (albo wpisz dowolną nazwę z ollama.com/library), wybierz
-„Aktywny model” — przełączenie to jedno kliknięcie, a model, którego nie używasz, można usunąć z dysku. Serwer sam tworzy
-połączenie „Ollama (lokalny)” (bez klucza, znacznik „lokalne”, więc działa też „Tylko lokalnie” dla poczty). Na laptopie
-≤ 8 GB RAM bez GPU wybieraj modele 1–4B; w pamięci jest jeden model naraz i zwalnia się po 5 minutach (`OLLAMA_KEEP_ALIVE`).
-Terminal zamiast aplikacji: `make ai-pull m=qwen2.5:3b`. Ollama z hosta (np. na Macu z Metal, dużo szybsza niż w Dockerze):
-zainstaluj ją, ustaw `JARVIS_OLLAMA_URL=http://host.docker.internal:11434` w `.env` / `.env.dev`; bez Dockera (`make dev-local`)
-domyślny adres to `http://localhost:11434`.
+`make up-ai` uruchamia tylko **pusty** kontener Ollamy: **nie pobiera żadnego modelu**. Model pobierasz sam, jeden lub kilka:
+w aplikacji (**Ustawienia → AI → Modele lokalne** → „Pobierz” przy modelu z listy albo własna nazwa z ollama.com/library)
+albo komendą `make ai-pull m=<model>`. Pobrane modele zostają w `./data/ollama` i przeżywają restart. Wybór modelu przy samym
+uruchomieniu (`make up-ai m=…`) nie jest zrobiony.
+
+W aplikacji wybierasz „Aktywny model” — przełączenie to jedno kliknięcie, a model, którego nie używasz, można usunąć z dysku.
+Serwer sam tworzy połączenie „Ollama (lokalny)” (bez klucza, znacznik „lokalne”, więc działa też „Tylko lokalnie” dla poczty).
+Na laptopie ≤ 8 GB RAM bez GPU wybieraj modele 1–4B; w pamięci jest jeden model naraz i zwalnia się po 5 minutach (`OLLAMA_KEEP_ALIVE`).
+
+Ollama zainstalowana na samym laptopie (zamiast w kontenerze): ustaw `JARVIS_OLLAMA_URL=http://host.docker.internal:11434`
+w `.env` i uruchamiaj zwykłe `make up`. Bez `make up-ai` strona „Modele lokalne” pokaże „Ollama nie odpowiada”, dopóki Ollama nie działa.
 
 Docker uruchamia Jarvisa ponownie po restarcie laptopa (`restart: unless-stopped`), o ile usługa Docker startuje z systemem
 (`sudo systemctl enable docker`).
@@ -147,64 +149,3 @@ tajny adres iCal Google, lokalny model Ollama (pobranie, przełączanie, czas od
 - Logowanie wraca do ekranu logowania: `JARVIS_COOKIE_SECURE` (punkt 3).
 
 Z takim opisem nowa sesja Claude (prompt w `docs/HANDOFF.md`, sekcja 6) wie, od czego zacząć.
-
-## 11. Tryb deweloperski: macOS, Docker, VS Code
-
-Do pisania i testowania zmian. Na Macu potrzebujesz tylko **Dockera** (Docker Desktop albo lżejszy OrbStack) i **VS Code**.
-Python, Node, git i make są w kontenerze deweloperskim (`dev/Dockerfile`); kod jest podmontowany z Twojej kopii repo, więc
-zapis pliku w VS Code od razu przeładowuje backend albo stronę. Dane deweloperskie leżą w `data-dev/` (osobno od produkcyjnego `data/`).
-
-### Raz
-
-1. Zainstaluj Docker Desktop (docker.com) albo OrbStack (orbstack.dev) i uruchom go.
-2. W VS Code zainstaluj rozszerzenie **Dev Containers** (Microsoft).
-3. Pobierz repo z VS Code: paleta poleceń (Cmd+Shift+P) → „Git: Clone” → `https://github.com/devvalczak/radio_europa.git`.
-   (Jeśli macOS zaproponuje „Command Line Tools” dla gita — to mały pakiet, nie Xcode; możesz też pominąć ten krok, wybierając
-   „Dev Containers: Clone Repository in Container Volume…”: repo trafi wtedy prosto do kontenera.)
-4. Otwórz folder repo w VS Code → w prawym dolnym rogu „Reopen in Container” (albo paleta → „Dev Containers: Reopen in Container”).
-   Pierwsze budowanie obrazu trwa kilka minut.
-
-### Na co dzień (w VS Code, w kontenerze)
-
-Terminal VS Code działa już w kontenerze:
-
-```bash
-make dev-local      # backend :8000 + Vite :5173; VS Code sam otworzy http://localhost:5173 (Ctrl+C zatrzymuje)
-make test           # testy backendu (także z panelu Testing w VS Code)
-cd frontend && npm run build    # motywy + typecheck + build (to samo co CI)
-make migration m="opis"         # po zmianie modeli bazy
-```
-
-Pierwsze wejście na stronę: token wypisany przy starcie (`first login token`, jest też w `.env.dev`). Podpowiedzi Pythona
-(Pylance) i TypeScriptu działają, bo VS Code widzi interpreter i pakiety z kontenera. Git (commit, push) działa i z panelu VS Code,
-i z terminala.
-
-### Bez VS Code w kontenerze (sam terminal na Macu)
-
-Wystarczy Docker; komendy w nawiasach działają bez `make`:
-
-```bash
-make dev            # (docker compose -f docker-compose.dev.yml up --build) → http://localhost:5173, Ctrl+C zatrzymuje
-make dev-test       # testy w kontenerze
-make dev-build      # build frontendu w kontenerze
-make dev-migration m="opis"
-make dev-sh         # powłoka w kontenerze
-make dev-down       # zatrzymanie kontenerów
-```
-
-`make` na Macu jest w Command Line Tools; bez niego używaj komend `docker compose -f docker-compose.dev.yml …` (patrz
-`Makefile`, cele `dev-*`).
-
-### Dobrze wiedzieć
-
-- **Push na Macu:** `localhost` to dla przeglądarki bezpieczny kontekst, więc powiadomienia działają też lokalnie (Chrome,
-  Safari 16+ na macOS 13+).
-- **Czysta baza:** zatrzymaj serwery, usuń `data-dev/jarvis.db`, uruchom ponownie (znów poprosi o token).
-- **AI / serwery w sieci domowej w trybie dev:** dopisz `JARVIS_AI_*` albo `JARVIS_ALLOW_PRIVATE_HOSTS=true` do `.env.dev`.
-- **Pakiety npm** w kontenerze leżą w osobnym wolumenie Dockera (binarki Linuksa), więc nie mieszają się z plikami na Macu;
-  `dev/web.sh` doinstalowuje je sam po zmianie `package-lock.json`.
-- **Bez Dockera** (Linux albo Mac z Pythonem 3.12 i Node 22): `make dev-local-init` raz, potem `make dev-local`.
-- **Zrzuty ekranów we wszystkich motywach** (skill `jarvis-design`) wymagają Chromium — rób je na Linuxie albo zostaw Claude.
-- Produkcja na Macu „na próbę”: te same `make init` / `make up` co na Linuxie (punkty 3–4) — dobry test Dockerfile'i, ale docelowo Linux.
-
-`.env.dev`, `.venv/` i `data-dev/` są w `.gitignore` i `.dockerignore` — nie trafiają do repo ani do obrazów.

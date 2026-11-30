@@ -15,7 +15,8 @@ modules/     wtyczki według kontraktu v1: notes, calendar, … (każda: manifes
 frontend/    Vite + React + TS (PWA), @jarvis/sdk, @jarvis/ui (+ Radix), dashboard z widgetami, motywy w public/themes/*.json
 proxy/       Caddy (/api → core, reszta → frontend), docker-compose.yml, profile cloudflared (tunnel / quick)
 docs/MODULE_CONTRACT.md   pełny opis kontraktu — czytaj przed zmianą czegokolwiek w modułach lub hubie
-docs/URUCHOMIENIE.md      uruchomienie na laptopie krok po kroku (dla użytkownika); docs/HANDOFF.md — stan i następne kroki
+docs/PRODUCTION.md        uruchomienie produkcyjne na laptopie z Linuxem krok po kroku (dla użytkownika)
+docs/DEVELOPMENT.md       tryb deweloperski (macOS, Docker, VS Code, lokalny model AI); docs/HANDOFF.md — stan i następne kroki
 ```
 
 Przepływ: przeglądarka → Caddy → `/api` (core) lub frontend. Core ładuje `modules/*/manifest.json`, waliduje schematem
@@ -25,7 +26,7 @@ Przepływ: przeglądarka → Caddy → `/api` (core) lub frontend. Core ładuje 
 
 ```bash
 make init                         # .env z sekretami (nie nadpisuje istniejącego)
-make up | down | logs             # Docker compose; make up-quick / up-tunnel dla Cloudflare (krok po kroku: docs/URUCHOMIENIE.md)
+make up | down | logs             # Docker compose; make up-quick / up-tunnel dla Cloudflare (krok po kroku: docs/PRODUCTION.md)
 make backup | restore f=…         # kopia bazy teraz / przywrócenie (offline, odkłada obecną bazę obok)
 make dev | dev-test | dev-build | dev-down   # rozwój w Dockerze (docker-compose.dev.yml): backend :8000 + Vite :5173, dane w data-dev/
 make dev-local                    # to samo bez Dockera (w devcontainerze VS Code i w chmurze Claude); dev-local-init = .venv + npm
@@ -275,7 +276,7 @@ patrz `docs/MODULE_CONTRACT.md` → „Integracja z resztą aplikacji” i `docs
 Zrobione we wcześniejszych sesjach (też w `main`): **UX Pulpitu i telefonu, spójność i integracja modułów** (powiązania, tagi, oś czasu, „Utwórz z…”), **priorytety i czas zadań,
 AI w istniejących miejscach** (autofill, „Zaplanuj dzień”, edycja przez asystenta) i **Ustawienia → AI** (połączenia, model per funkcja); patrz wyżej i `docs/HANDOFF.md`. Opinie z używania i Diagnostyka dopiero, gdy użytkownik uruchomi aplikację
 (jeszcze nie uruchomił; nie zgaduj wyników). Zmieniając sposób uruchamiania (Makefile, compose, `.env`), aktualizuj też
-`docs/URUCHOMIENIE.md`.
+`docs/PRODUCTION.md` (produkcja) i `docs/DEVELOPMENT.md` (dev).
 Dalej: weryfikacja na żywo (Gemini z narzędziami, OpenSSH, push na telefonie, Open-Meteo, EMMA, IMAP, CalDAV/iCloud/Google iCal),
 Google Calendar w obie strony (wymaga aplikacji OAuth), agent hosta (zadania na komputerze z potwierdzeniami). Laptop docelowy: Linux, ≤ 8 GB RAM, brak GPU (lokalnie tylko bardzo małe modele).
 

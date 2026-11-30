@@ -1,6 +1,6 @@
 # Development without Python/Node on the host: `make dev` or `docker compose -f docker-compose.dev.yml up`,
 # then http://localhost:5173. Code is mounted from this checkout and reloads on save; data in ./data-dev.
-# Production stays in docker-compose.yml (make up). Steps: docs/URUCHOMIENIE.md, section 11.
+# Production stays in docker-compose.yml (make up). Steps: docs/DEVELOPMENT.md.
 name: jarvis-dev
 
 x-dev: &dev
