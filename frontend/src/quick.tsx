@@ -1,4 +1,4 @@
-import { api, ApiError, notifyChanged, type QuickOpts } from "@jarvis/sdk";
+import { api, ApiError, itemType, notifyChanged, type QuickOpts } from "@jarvis/sdk";
 import { Button, Dialog, ErrorBoundary, ErrorText, Field, MarkdownEditor, Switch, autofillTask, toast } from "@jarvis/ui";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { t } from "./i18n";
@@ -114,7 +114,6 @@ function FieldInput({ f, value, set, autoFocus, submit }: {
 }
 
 // modules whose page opens one item from ?id=
-const DEEP = ["notes", "tasks", "calendar", "shopping", "alarms"];
 
 export function QuickForm({ q, onClose, opts = {} }: { q: QuickAction; onClose: () => void; opts?: QuickOpts }) {
   const start = () => Object.fromEntries(q.fields.map((f) => [f.name, opts.values?.[f.name] ?? initial(f)]));
@@ -144,7 +143,8 @@ export function QuickForm({ q, onClose, opts = {} }: { q: QuickAction; onClose: 
         await api("/hub/links", { method: "POST", body: { a: opts.linkTo, b: `${q.module}:${newId}`, kind: "from" } }).catch(() => toast(t.quick.linkFailed, { tone: "error" }));
       }
       notifyChanged(q.module);
-      if (q.action === "tasks.add_task" && newId && !String(values.priority ?? "")) void autofillTask(newId, () => notifyChanged("tasks"));
+      const it = itemType(q.module); // what this module owns, from its manifest
+      if (it?.autofill && q.action === `${q.module}.${it.actions.create}` && newId && !String(values.priority ?? "")) void autofillTask(newId, () => notifyChanged(q.module));
       if (again.current) {
         // stay in the form: confirm inline (a toast would sit above the dialog and swallow Esc) and get ready for the next one
         setSaved(`${q.success || t.quick.done}${first && first !== "true" && first !== "false" ? `: „${first}”` : ""}`);
@@ -152,7 +152,7 @@ export function QuickForm({ q, onClose, opts = {} }: { q: QuickAction; onClose: 
         setTimeout(() => formRef.current?.querySelector<HTMLElement>("input:not([type=checkbox]), textarea, select")?.focus(), 0);
       } else {
         onClose();
-        toast(q.success || t.quick.done, { action: { label: t.quick.open, run: () => (window.location.hash = `#/${q.module}${newId && DEEP.includes(q.module) ? `?id=${newId}` : ""}`) } });
+        toast(q.success || t.quick.done, { action: { label: t.quick.open, run: () => (window.location.hash = `#/${q.module}${newId && it ? `?id=${newId}` : ""}`) } });
       }
     } catch (err) {
       setErrors(errorsOf(err, q));

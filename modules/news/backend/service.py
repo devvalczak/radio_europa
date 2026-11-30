@@ -10,7 +10,7 @@ import feedparser
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from app import http
+from app import http, links
 from app.sdk import ActionError, Ctx
 from app.timeutil import utcnow
 
@@ -81,7 +81,17 @@ def refresh_feed(db: Session, feed: Feed) -> int:
 
 
 def prune(db: Session) -> None:
-    db.execute(delete(Article).where(Article.fetched_at < utcnow() - timedelta(days=KEEP_DAYS)))
+    drop_articles(db, Article.fetched_at < utcnow() - timedelta(days=KEEP_DAYS))
+
+
+def drop_articles(db: Session, *conditions) -> None:
+    """Bulk delete of articles. A bulk DELETE skips the ORM delete event, so their links and tags go first."""
+    links.forget_many(db, "news", db.scalars(select(Article.id).where(*conditions)).all())
+    db.execute(delete(Article).where(*conditions))
+
+
+def source_of(title: str | None, url: str) -> str:
+    return title or urlsplit(url).hostname or ""
 
 
 def recent_articles(db: Session, hours: int, limit: int) -> list[tuple[Article, str]]:
@@ -90,7 +100,7 @@ def recent_articles(db: Session, hours: int, limit: int) -> list[tuple[Article, 
         select(Article, Feed.title, Feed.url).join(Feed).where(Article.published >= since)
         .order_by(Article.published.desc()).limit(limit)
     ).all()
-    return [(a, source or urlsplit(url).hostname or "") for a, source, url in rows]
+    return [(a, source_of(source, url)) for a, source, url in rows]
 
 
 def latest_digest(db: Session) -> Digest | None:

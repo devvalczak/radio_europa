@@ -1,7 +1,11 @@
 """Quick capture: one Polish sentence -> a task, event, shopping item or note (no AI, pure functions).
 
-`parse(text, tz, now)` only guesses and describes; nothing is saved here. The UI shows the preview and then calls the
-ordinary hub action named in the result (`action` + `input`), so audit and toasts work as for any other write.
+`parse(text, tz, now, kind, kinds)` only guesses and describes; nothing is saved here. The UI shows the preview and then
+calls the ordinary hub action named in the result (`action` + `input`), so audit and toasts work as for any other write.
+
+What a sentence can become comes from the modules' manifests (`capture`, see `registry.capture_kinds`): the keywords that
+force a kind ("kup", "notatka"), the action and how the parsed fields map onto its input. The recognition of dates,
+priorities, lengths and quantities stays here: the four kind ids (task, event, shopping, note) are the vocabulary of this parser.
 """
 from __future__ import annotations
 
@@ -46,11 +50,15 @@ REPEAT_RE = re.compile(r"\b(codziennie|co\s+dzień|w\s+dni\s+robocze|co\s+tydzie
 IMPORTANT = re.compile(r"(?:^|\s)!+(?=\s|$)|\bpilne\b|\bważne\b")
 SHOP_QTY = re.compile(r"^(?P<name>.+?)\s+(?P<q>\d{1,2})\s*(?:szt\.?|sztuk\w*|x|op\.?)?$")
 SHOP_QTY_ALT = re.compile(r"^(?P<q>\d{1,2})\s*(?:x|szt\.?)\s+(?P<name>.+)$")
-PREFIXES = {
-    "notatka": "note", "notatkę": "note", "zadanie": "task", "zrobić": None, "wydarzenie": "event", "spotkanie": None,
-    "kup": "shopping", "kupić": "shopping", "zakupy": "shopping",
-}
-FORCE = re.compile(r"^(notatka|notatkę|zadanie|wydarzenie|zakupy|kup|kupić)\s*[:\-]?\s+(.+)$", re.IGNORECASE | re.DOTALL)
+
+
+def _force_re(kinds: dict) -> tuple[re.Pattern | None, dict[str, str]]:
+    """The regex for "kup mleko" / "notatka: ..." (keywords of the loaded modules, longest first) and keyword -> kind."""
+    by_word = {w: k for k, spec in kinds.items() for w in spec["keywords"]}
+    if not by_word:
+        return None, by_word
+    words = "|".join(re.escape(w) for w in sorted(by_word, key=len, reverse=True))
+    return re.compile(rf"^({words})\s*[:\-]?\s+(.+)$", re.IGNORECASE | re.DOTALL), by_word
 
 
 def _next_weekday(today: date, wd: int) -> date:
@@ -73,28 +81,31 @@ def _iso(dt: datetime) -> str:
 TAG = re.compile(r"(?:^|(?<=\s))#([^\W\d_][\w-]{0,39})(?=\s|$|[,.;:!?])", re.UNICODE)
 
 
-def parse(text: str, tz: ZoneInfo, now: datetime, kind: str | None = None) -> dict:
-    """Like `_parse`, plus `tags`: "#word" in the sentence becomes a shared tag (removed from the title)."""
+def parse(text: str, tz: ZoneInfo, now: datetime, kind: str | None = None, kinds: dict | None = None) -> dict:
+    """Like `_parse`, plus `tags`: "#word" in the sentence becomes a shared tag (removed from the title).
+    `kinds`: what the loaded modules accept (registry.capture_kinds)."""
+    kinds = kinds or {}
     tags = [m.group(1).lower() for m in TAG.finditer(text)]
     rest = TAG.sub(" ", text) if tags else text
     if not rest.strip():  # only tags: keep the text, the user wrote something odd
         rest, tags = text, []
-    out = _parse(rest, tz, now, kind)
+    out = _parse(rest, tz, now, kind, kinds)
     out["tags"] = list(dict.fromkeys(tags))[:12]
     return out
 
 
-def _parse(text: str, tz: ZoneInfo, now: datetime, kind: str | None = None) -> dict:
-    """`now` is an aware datetime; `kind` (task|event|shopping|note) overrides the guess.
+def _parse(text: str, tz: ZoneInfo, now: datetime, kind: str | None, kinds: dict) -> dict:
+    """`now` is an aware datetime; `kind` (a key of `kinds`) overrides the guess.
     Returns {kind, title, due, all_day, important, found, action, input, problem}."""
     raw = " ".join(text.split())
-    forced: str | None = kind if kind in ("task", "event", "shopping", "note") else None
-    m = FORCE.match(raw)
+    forced: str | None = kind if kind in kinds else None
+    force_re, by_word = _force_re(kinds)
+    m = force_re.match(raw) if force_re else None
     if m and forced is None:
-        forced = PREFIXES[m.group(1).lower()]
+        forced = by_word[m.group(1).lower()]
         raw = m.group(2)
     if forced == "note":
-        return _result("note", raw, None, False, False, [], raw)
+        return _result("note", raw, None, False, False, [], raw, kinds=kinds)
 
     local_now = now.astimezone(tz)
     today = local_now.date()
@@ -215,41 +226,42 @@ def _parse(text: str, tz: ZoneInfo, now: datetime, kind: str | None = None) -> d
 
     if repeat and due is None and forced in (None, "task"):
         all_day, due = True, datetime.combine(today, time(0), tzinfo=tz)  # "codziennie wyrzucić śmieci": from today
-    if due is None and forced in (None, "shopping"):
+    if due is None and forced in (None, "shopping") and "shopping" in kinds:
         alt = SHOP_QTY_ALT.match(raw)
         s = alt or SHOP_QTY.match(raw)
         has_unit = alt is not None or re.search(r"\b(?:szt|sztuk\w*|x|op)\b\.?", raw, re.IGNORECASE)
         if forced == "shopping" or (s and has_unit):
             if s:
-                return _result("shopping", s.group("name").strip().capitalize(), None, False, False, found, raw, int(s.group("q")))
-            return _result("shopping", raw.capitalize(), None, False, False, found, raw)
+                return _result("shopping", s.group("name").strip().capitalize(), None, False, False, found, raw, int(s.group("q")), kinds=kinds)
+            return _result("shopping", raw.capitalize(), None, False, False, found, raw, kinds=kinds)
 
-    chosen = forced or ("event" if (due is not None and not all_day and relative is None and not repeat) else "task")
+    timed = due is not None and not all_day and relative is None and not repeat and "event" in kinds  # no calendar loaded: a task
+    chosen = forced or ("event" if timed else "task")
     return _result(chosen, title or text.strip(), due, all_day, important, found, raw,
-                   repeat=repeat if chosen == "task" else None, tz=tz.key, priority=priority, duration=duration)
+                   repeat=repeat if chosen == "task" else None, tz=tz.key, priority=priority, duration=duration, kinds=kinds)
 
 
 def _result(kind: str, title: str, due: datetime | None, all_day: bool, important: bool, found: list[str], raw: str,
             quantity: int = 1, repeat: str | None = None, tz: str = "Europe/Warsaw", priority: str | None = None,
-            duration: int | None = None) -> dict:
+            duration: int | None = None, *, kinds: dict) -> dict:
+    """The preview: what was understood plus the hub action that saves it. The action and the mapping of the parsed
+    fields onto its input come from the module's manifest `capture`; no module for the kind -> `problem: unavailable`."""
     due_iso = _iso(due) if due else None
     priority = priority or ("high" if important else "normal")
     important = priority == "high"
-    if kind == "event":
-        action, payload = "calendar.create_event", {"title": title, "start": due_iso, "all_day": all_day}
-        if duration and due and not all_day:  # an event lasts as long as it was said to
-            payload["end"] = _iso(due + timedelta(minutes=duration))
-    elif kind == "shopping":
-        action, payload = "shopping.add_item", {"query": title, "quantity": quantity}
-    elif kind == "note":
-        action, payload = "notes.create", {"content": title}
+    parsed: dict = {"title": title, "due": due_iso, "all_day": all_day, "priority": priority, "quantity": quantity}
+    if duration:
+        parsed["duration_minutes"] = duration
+        if due and not all_day:  # an event lasts as long as it was said to
+            parsed["end"] = _iso(due + timedelta(minutes=duration))
+    if repeat:
+        parsed.update(repeat=repeat, tz=tz)
+    spec = kinds.get(kind)
+    if spec is None:
+        action, payload, problem = None, {}, "unavailable"
     else:
-        action = "tasks.add_task"
-        payload = {"title": title, "due": due_iso, "all_day": all_day, "priority": priority}
-        if duration:
-            payload["duration_minutes"] = duration
-        if repeat:
-            payload.update(repeat=repeat, tz=tz)
-    problem = "no_date" if kind == "event" and due is None else None  # an event needs a start
+        action = spec["action"]
+        payload = {to: parsed[frm] for frm, to in spec["map"].items() if frm in parsed}
+        problem = "no_date" if "due" in spec["requires"] and due is None else None  # an event needs a start
     return {"kind": kind, "problem": problem, "title": title, "due": due_iso, "all_day": all_day, "important": important,
             "priority": priority, "duration_minutes": duration, "repeat": repeat, "found": found, "action": action, "input": payload}

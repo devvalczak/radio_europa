@@ -101,6 +101,13 @@ class Module:
         self.search_hook: Callable | None = None
         self.resolve_hook: Callable | None = None
         self.agenda_hook: Callable | None = None
+        self.item_model: type | None = None
+
+    def item(self, model: type) -> type:
+        """The ORM class of the item type declared in manifest `items`. Deleting such an object, by whatever path, also
+        removes its links and tags (`links.forget`), so routes and actions need not remember to."""
+        self.item_model = model
+        return model
 
     def action(self, name: str, input: type[BaseModel] | None = None):
         def deco(fn: Callable) -> Callable:

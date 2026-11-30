@@ -31,4 +31,12 @@ def validate_manifest(data: object, expected_id: str | None = None) -> dict:
     for w in manifest.get("widgets", []):
         if w["default"] not in w["sizes"]:
             raise ManifestError(f"widget '{w['id']}': default size must be one of its sizes")
+    for item in manifest.get("items", []):
+        # the deep link of an item is always this module's page with ?id=, so refs, search and "Powiązane" agree
+        if not item["href"].startswith(f"#/{manifest['id']}?"):
+            raise ManifestError(f"item '{item['type']}': href must open this module's page (#/{manifest['id']}?id={{id}})")
+        acts = item.get("actions", {})
+        for role in ("update", "delete", "complete"):
+            if role in acts and "id_field" not in acts:
+                raise ManifestError(f"item '{item['type']}': actions.{role} needs actions.id_field")
     return manifest

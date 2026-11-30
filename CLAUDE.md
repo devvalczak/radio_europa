@@ -40,8 +40,14 @@ używają SQLite w pamięci i uruchamiają prawdziwe migracje Alembic.
 
 ## Zasady, których się trzymamy
 
-- **Kontrakt modułu jest źródłem prawdy.** Manifest i kod muszą się zgadzać (akcje, widgety, subskrypcje) — loader odrzuca
-  niezgodny moduł. Moduły nie importują się nawzajem; komunikują się przez `ctx.call(...)` i zdarzenia (`ctx.emit`).
+- **Kontrakt modułu jest źródłem prawdy.** Manifest i kod muszą się zgadzać (akcje, widgety, subskrypcje, elementy `items`, `capture`,
+  `accepts`, `brief`, `ai`) — loader odrzuca niezgodny moduł. Moduły nie importują się nawzajem; komunikują się przez `ctx.call(...)`
+  i zdarzenia (`ctx.emit`).
+- **Integracja przez manifest, nie „per case”.** Co moduł udostępnia (`items`: typ elementu, deep link, search/resolve/agenda/reminders,
+  akcje) i co przyjmuje (`accepts` = „Utwórz z…”, `capture` = „Dodaj zdaniem”) deklaruje w manifeście; rdzeń, UI i asystent czytają rejestr
+  (`core/app/registry.py`, `GET /api/hub/registry`, `useRegistry()`/`itemType()` w SDK). **Nie dopisuj nazw modułów** do rdzenia ani UI
+  (etykiety, listy `?id=`, domyślny pulpit, prompt asystenta, funkcje AI, sekcje briefu): dodaj deklarację w manifeście. Szczegóły:
+  `docs/MODULE_CONTRACT.md` → „Integracja z resztą aplikacji”.
 - **Nowe moduły pisz przez skill `jarvis-module`** (`.claude/skills/jarvis-module/`), zaczynając od `make new-module`.
 - **Schemat bazy tylko przez migracje.** Brak `create_all`. Po zmianie modeli `make migration`, plik z
   `core/migrations/versions/` idzie do commita. Test `test_models_and_migrations_agree` pilnuje tego.
@@ -75,9 +81,11 @@ używają SQLite w pamięci i uruchamiają prawdziwe migracje Alembic.
 
 Rdzeń łączy elementy modułów (`core/app/links.py`; tabele `entity_links`, `entity_tags`, migracja 0014): panel „Powiązane” z backlinkami,
 wzmianki `[[` w notatkach (zwykłe linki Markdown `#/moduł?id=N`), wspólne tagi (też w wyszukiwaniu i „Dodaj zdaniem”: `#tag`), menu „Utwórz z…”
-(poczta, notatka → zadanie/wydarzenie/notatka z powiązaniem), nakładka zadań w kalendarzu z `GET /api/hub/agenda`. Moduły dają haki poza
-manifestem `@module.resolve` i `@module.agenda`, kasując element wołają `links.forget`. Szczegóły: `docs/MODULE_CONTRACT.md`. Asystent używa
-modułu `links`; poczta bez zgody jest z jego odpowiedzi wycięta. Nowy moduł z elementami: dodaj `resolve`, `forget` i `ref`/`href ?id=`.
+(z manifestów `accepts`), nakładka zadań w kalendarzu z `GET /api/hub/agenda`. Typ elementu moduł deklaruje w `items` i daje hooki
+`@module.resolve`/`@module.agenda`; `module.item(Model)` sprawia, że skasowanie obiektu (każdą drogą przez sesję) czyści powiązania i tagi,
+a przed masowym `delete()` wołaj `links.forget_many`. Szczegóły: `docs/MODULE_CONTRACT.md`. Asystent używa
+modułu `links`; moduł zamknięty dla AI (`assistant.gated`, poczta bez zgody) jest wycięty z jego odpowiedzi przez jedno miejsce,
+`hub.assistant_hidden`. Nowy moduł z elementami: `items` + `module.item(Model)` + `resolve`, `ref`/`href ?id=`.
 Ekran startowy to Pulpit (kafelek „Dzisiaj” w `modules/brief`), pasek kart na telefonie wybiera użytkownik w Ustawieniach (`frontend/src/tabbar.ts`).
 
 ## Sieć, AI, zadania w tle
@@ -85,11 +93,12 @@ Ekran startowy to Pulpit (kafelek „Dzisiaj” w `modules/brief`), pasek kart n
 - Zewnętrzne adresy tylko przez `app.http.get` (blokada SSRF, limity). Nigdy `httpx` wprost dla URL-i od użytkownika.
 - AI przez `ctx.ai(...)` (uprawnienie `ai.complete`; `use=` = funkcja, domyślnie id modułu). **Wybór modelu w Ustawieniach → AI**: połączenia (dostawca
   + model + klucz + adres, klucz szyfrowany `app.crypto`, zmiana klucza/adresu po świeżym 2FA/haśle), model domyślny, osobny model per funkcja
-  (`core/app/ai_uses.py`: assistant, capture, autofill, news, mail, test), zapasowe przy limicie, „tylko lokalnie” (poczta), dzienny limit wywołań,
+  (funkcje deklarują moduły w manifeście `ai`, w rdzeniu zostają `capture` i `test`: `core/app/ai_uses.py`), zapasowe przy limicie, „tylko lokalnie” (poczta), dzienny limit wywołań,
   test połączenia/narzędzi i lista modeli. Kod: `core/app/ai.py` (`resolve`/`run`), `core/app/ai_settings.py` (trasy `/api/system/ai/*`, nie akcje hubu),
   `frontend/src/AiSettings.tsx`. `.env` (`JARVIS_AI_*`) zostaje jako połączenie „z pliku .env”. Bez żadnego połączenia moduły
   mają działać bez AI. Łap `AIError` i pokazuj `exc.user_message()`; `exc.code == "rate_limited"` → 429, bez ponawiania w pętli.
   Wysyłanie prywatnych danych (np. poczty) do AI wymaga zgody użytkownika zapisanej trasą HTTP modułu, nie akcją hubu.
+  Poranny brief składa się bez AI, więc czyta pocztę bez tej zgody (nadawcy i tematy tylko na stronie, w push sama liczba).
   Treść z internetu w promptach jest niezaufana — model bez narzędzi, wynik jako zwykły tekst.
 - **Asystent AI** (`modules/assistant`, `app/ai_chat.py`) używa akcji hubu jako narzędzi: `readonly: true` w manifeście = wykona
   sam, każda inna akcja czeka na kliknięcie „Wykonaj” użytkownika. Nowa akcja: zdecyduj świadomie o `readonly`; akcja, która sama
@@ -123,9 +132,9 @@ która może się cicho zepsuć, dostaje test diagnostyczny.
   „Dodaj zdaniem” rozumie też priorytet i czas („pilne”, „mało ważne”, „na 2 h”) oraz `#tag`. Kalendarz ma dla asystenta `update_event` i `delete_event` (`confirm`).
 - **Poranny brief** (`modules/brief`): raz dziennie o godzinie lokalnej (strefa z przeglądarki, dni tygodnia, okno 3 h po godzinie,
   nigdy dwa razy na dzień; zapis ustawień po godzinie briefu = pierwszy jutro). Składany **bez AI** z akcji tylko-do-odczytu innych
-  modułów (`ctx.call`, uprawnienie `hub.call`), wysyłany z zadania w tle `brief.send` (nie z pętli przypomnień — pogoda może raz
-  sięgnąć do sieci). W push poczta to tylko liczba (ekran blokady); nadawcy/tematy tylko na stronie. Nowa sekcja = funkcja w `BUILDERS`.
-- **Wyszukiwanie** (Ctrl+K): hak `@module.search` (poza manifestem, jak diagnostyka — nie dla AI), `GET /api/hub/search`, filtr
+  modułów, które deklarują sekcję w manifeście (`brief`: akcja, argumenty, kolejność; `ctx.call`, uprawnienie `hub.call`), wysyłany z zadania w tle `brief.send` (nie z pętli przypomnień — pogoda może raz
+  sięgnąć do sieci). W push poczta to tylko liczba (ekran blokady); nadawcy/tematy tylko na stronie. Nowa sekcja = `brief` w manifeście modułu + piszący po id sekcji w `BUILDERS`.
+- **Wyszukiwanie** (Ctrl+K): hak `@module.search` (wpisany w `items[].capabilities`; nie dla AI), `GET /api/hub/search`, filtr
   `text_match` z `app.sdk`; wynik ma `href` `#/<moduł>?id=N`, strona czyta go `useHashParam` i woła `clearHashParams` (`@jarvis/sdk`).
 - **Kalendarze zewnętrzne** (`modules/calendar/backend/caldav.py`, `sync.py`): CalDAV w obie strony (odkrywanie principal →
   calendar-home-set, REPORT z zakresem −30/+366 dni, PUT z `If-Match`/`If-None-Match: *`, DELETE z `If-Match`; konflikt = wygrywa
@@ -222,9 +231,13 @@ streszczenia AI), alarmy, poczta (IMAP, tylko odczyt, zgoda na AI), zakupy (EMMA
 narzędzia, zapis po potwierdzeniu), konsola SSH (2FA, TOFU, xterm.js), Diagnostyka, subskrypcja iCal, błędy przeglądarki w logach,
 automatyczne kopie zapasowe (+ lustro, pobranie ze świeżym 2FA, `make restore`), przypomnienie o 2FA na pulpicie, CI na GitHubie (pytest,
 build, E2E), zadania z terminami, poranny brief (push), wyszukiwanie we wszystkim (Ctrl+K), kalendarze zewnętrzne (CalDAV w obie
-strony, iCal/Google do odczytu). ekran „Dziś”, szybkie dodawanie zdaniem (parser PL `core/app/capture.py`, skróty PWA i udostępnianie), powiadomienia z przyciskami (Zrobione/Drzemka), zadania cykliczne, asystent dodający wpisy z rozmowy, AI jako zapasowy parser zdań. ~446 testów backendu. Ostatnia migracja: `0016_ai_profiles`.
+strony, iCal/Google do odczytu). ekran „Dziś”, szybkie dodawanie zdaniem (parser PL `core/app/capture.py`, skróty PWA i udostępnianie), powiadomienia z przyciskami (Zrobione/Drzemka), zadania cykliczne, asystent dodający wpisy z rozmowy, AI jako zapasowy parser zdań. ~522 testy backendu. Ostatnia migracja: `0017_mail_ids_never_reused`.
 
-Zrobione w ostatnich sesjach (scalone do `main`): **UX Pulpitu i telefonu, spójność i integracja modułów** (powiązania, tagi, oś czasu, „Utwórz z…”), **priorytety i czas zadań,
+Ostatnia sesja (na gałęzi `claude/personal-dashboard-app-nted7h`, jeszcze nie w `main`): **pełna integracja modułów przez manifest** (`items`, `accepts`, `capture`,
+`assistant`, `ai`, `brief`, `nav`, rejestr `/api/hub/registry`, jedna ścieżka usuwania i jedna bramka AI, zdarzenia z tras REST, trwałe id maili, alarmy i newsy w powiązaniach);
+patrz `docs/MODULE_CONTRACT.md` → „Integracja z resztą aplikacji” i `docs/HANDOFF.md`.
+
+Zrobione w poprzednich sesjach (scalone do `main`): **UX Pulpitu i telefonu, spójność i integracja modułów** (powiązania, tagi, oś czasu, „Utwórz z…”), **priorytety i czas zadań,
 AI w istniejących miejscach** (autofill, „Zaplanuj dzień”, edycja przez asystenta) i **Ustawienia → AI** (połączenia, model per funkcja); patrz wyżej i `docs/HANDOFF.md`. Opinie z używania i Diagnostyka dopiero, gdy użytkownik uruchomi aplikację
 (jeszcze nie uruchomił; nie zgaduj wyników). Zmieniając sposób uruchamiania (Makefile, compose, `.env`), aktualizuj też
 `docs/URUCHOMIENIE.md`.

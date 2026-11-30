@@ -96,6 +96,7 @@ def test_reminder_fires_once_and_one_off_switches_off(authed):
         first = collect_reminders(db, now)
         second = collect_reminders(db, now + timedelta(minutes=1))
         assert [r.title for r in first] == ["⏰ Pobudka"] and first[0].body == "07:00" and second == []
+        assert first[0].url == f"/#/alarms?id={aid}"
         assert db.get(Alarm, aid).enabled is False  # one-off
 
 

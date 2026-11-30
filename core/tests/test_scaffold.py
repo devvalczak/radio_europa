@@ -23,6 +23,11 @@ def test_scaffolded_module_satisfies_the_contract(tmp_path, monkeypatch):
     load_modules(FastAPI(), hub, str(pkg), package="scafmods")
     assert [(m["id"], m["status"], m["error"]) for m in hub.modules] == [("pogoda", "ok", "")]
     assert "pogoda.status" in hub.actions and ("pogoda", "summary") in hub.widgets
+    assert hub.actions["pogoda.status"].readonly  # the assistant may run it without asking
+    hint = hub.manifests["pogoda"]["assistant"]["hint"]
+    assert "pogoda__status" in hint and hint.split()[0].replace("__", ".") in hub.actions  # names a tool that exists
+    backend = (pkg / "pogoda" / "backend" / "__init__.py").read_text()
+    assert "module.item(Model)" in backend and "#/pogoda?id={id}" in backend  # the integration checklist is filled in for this id
     sys.modules.pop("scafmods", None)
 
 

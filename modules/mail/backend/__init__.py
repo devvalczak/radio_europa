@@ -2,7 +2,7 @@ import re
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -20,6 +20,7 @@ HOST_RE = re.compile(r"^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$")
 
 router = APIRouter()
 module = Module(router=router)
+module.item(MailMessage)
 
 
 class AccountIn(BaseModel):
@@ -119,7 +120,7 @@ def _stored_password(acc: MailAccount) -> str:
 @router.delete("/accounts/{account_id}", status_code=204)
 def delete_account(account_id: int, db: Session = Depends(get_db)):
     acc = _get(db, account_id)
-    db.query(MailMessage).filter(MailMessage.account_id == account_id).delete()
+    service.drop_messages(db, MailMessage.account_id == account_id)
     db.delete(acc)
     db.commit()
 
@@ -197,8 +198,15 @@ class ListUnreadIn(BaseModel):
 
 
 class GetMessageIn(BaseModel):
-    account_id: int
-    uid: int = Field(ge=1)
+    id: int | None = Field(default=None, ge=1, description="id wiadomości z listy (taki sam jak w odnośnikach mail:ID)")
+    account_id: int | None = Field(default=None, description="id skrzynki (zamiast id, razem z uid)")
+    uid: int | None = Field(default=None, ge=1, description="uid na serwerze (zamiast id, razem z account_id)")
+
+    @model_validator(mode="after")
+    def _one_way_or_the_other(self):
+        if self.id is None and (self.account_id is None or self.uid is None):
+            raise ValueError("podaj id wiadomości albo account_id razem z uid")
+        return self
 
 
 @module.action("list_accounts")
@@ -213,11 +221,17 @@ def action_list_unread(ctx: Ctx, data: ListUnreadIn):
 
 @module.action("get_message", input=GetMessageIn)
 def action_get_message(ctx: Ctx, data: GetMessageIn):
-    acc = ctx.db.get(MailAccount, data.account_id)
+    account_id, uid = data.account_id, data.uid
+    if data.id is not None:  # the cache id is what links, search and list_unread use; the server addresses by (account, uid)
+        row = ctx.db.get(MailMessage, data.id)
+        if row is None:
+            raise ActionError("Nie ma takiej wiadomości.", 404, "message_not_found")
+        account_id, uid = row.account_id, row.uid
+    acc = ctx.db.get(MailAccount, account_id)
     if acc is None:
         raise ActionError("Nie ma takiej skrzynki.", 404, "account_not_found")
     try:
-        return service.fetch_body(acc, data.uid)
+        return service.fetch_body(acc, uid)
     except imap.MailError as exc:
         raise ActionError(str(exc), 502, "mail_failed") from exc
 

@@ -7,7 +7,6 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import links
 from app.db import get_db
 from app.sdk import (ActionError, AgendaItem, ButtonSpec, ButtonsBlock, Check, Ctx, ListBlock, ListItem, Module, Reminder, TextBlock, WidgetOpts,
                      text_match)
@@ -21,6 +20,7 @@ TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
 router = APIRouter()
 module = Module(router=router)
+module.item(Alarm)
 
 
 class AlarmIn(BaseModel):
@@ -116,7 +116,6 @@ def update_alarm(alarm_id: int, body: AlarmIn, db: Session = Depends(get_db)):
 @router.delete("/{alarm_id}", status_code=204)
 def delete_alarm(alarm_id: int, db: Session = Depends(get_db)):
     db.delete(_get(db, alarm_id))
-    links.forget(db, "alarms", alarm_id)
     db.commit()
 
 
@@ -134,7 +133,7 @@ def snooze_alarm(alarm_id: int, body: SnoozeIn, db: Session = Depends(get_db)):
 
 
 def _ring(alarm: Alarm) -> Reminder:
-    return Reminder(title="⏰ " + (alarm.label or "Alarm"), body=alarm.time, url="/#/alarms", actions=[
+    return Reminder(title="⏰ " + (alarm.label or "Alarm"), body=alarm.time, url=f"/#/alarms?id={alarm.id}", actions=[
         {"id": "snooze", "title": "Drzemka 10 min", "url": f"/api/m/alarms/{alarm.id}/snooze", "body": {"minutes": 10}},
     ])
 
@@ -229,7 +228,7 @@ def _alarm_item(a: Alarm, now: datetime) -> ListItem:
 
 @module.search
 def search(ctx: Ctx, q: str, limit: int) -> list[ListItem]:
-    cond = text_match(q, Alarm.label, Alarm.time)
+    cond = text_match(q, Alarm.label, Alarm.time, tags=("alarms", Alarm.id))
     if cond is None:
         return []
     now = utcnow()

@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import ai, capture, capture_ai, links
+from . import ai, capture, capture_ai, links, registry
 from .auth import require_user
 from .config import settings
 from .db import get_db
@@ -39,7 +39,7 @@ class ActionCall(BaseModel):
 class CaptureIn(BaseModel):
     text: str = Field(min_length=1, max_length=500)
     tz: str = Field(default="Europe/Warsaw", max_length=64)
-    kind: str | None = Field(default=None, pattern="^(task|event|shopping|note)$")
+    kind: str | None = Field(default=None, max_length=16)  # one of registry.capture_kinds (checked per request)
 
 
 class LinkIn(BaseModel):
@@ -79,7 +79,8 @@ def build_router(hub: Hub) -> APIRouter:
             for w in hub.manifests[m["id"]].get("widgets", []):
                 out.append({"module": m["id"], "module_name": m["name"], "widget": w["id"], "title": w["title"],
                             "description": w.get("description", ""), "views": w.get("views", []),
-                            "sizes": w["sizes"], "default": w["default"], "refresh": w.get("refresh", 0)})
+                            "sizes": w["sizes"], "default": w["default"], "refresh": w.get("refresh", 0),
+                            "dashboard_order": w.get("dashboard_order")})
         return out
 
     def quick_actions() -> list[dict]:
@@ -158,6 +159,13 @@ def build_router(hub: Hub) -> APIRouter:
             raise HTTPException(500, "widget_returned_invalid_blocks") from e
         return {"blocks": blocks, "updated_at": utcnow().isoformat() + "Z"}
 
+    def _kinds(kind: str | None) -> dict:
+        """What a sentence can become now (from the loaded modules' manifests); an unknown forced kind is a 422."""
+        kinds = registry.capture_kinds(hub)
+        if kind is not None and kind not in kinds:
+            raise HTTPException(422, "unknown_kind")
+        return kinds
+
     @router.post("/hub/capture/parse")
     def capture_parse(body: CaptureIn, db: Session = Depends(get_db)):
         """One Polish sentence -> a guess (kind, title, date) with the hub action to run. Saves nothing: the UI shows
@@ -166,7 +174,8 @@ def build_router(hub: Hub) -> APIRouter:
             tz = ZoneInfo(body.tz)
         except (ZoneInfoNotFoundError, ValueError):
             raise HTTPException(422, "bad_timezone") from None
-        return {**capture.parse(body.text, tz, datetime.now(UTC), body.kind), "ai": ai.configured("capture", db)}
+        kinds = _kinds(body.kind)
+        return {**capture.parse(body.text, tz, datetime.now(UTC), body.kind, kinds), "ai": ai.configured("capture", db)}
 
     @router.post("/hub/capture/ai")
     def capture_with_ai(body: CaptureIn, user: User = Depends(require_user), db: Session = Depends(get_db)):
@@ -176,6 +185,7 @@ def build_router(hub: Hub) -> APIRouter:
             tz = ZoneInfo(body.tz)
         except (ZoneInfoNotFoundError, ValueError):
             raise HTTPException(422, "bad_timezone") from None
+        kinds = _kinds(body.kind)
         if not ai.configured("capture", db):
             raise HTTPException(503, "AI nie jest skonfigurowane (ustaw JARVIS_AI_* w .env).")
         now_ts = time.monotonic()
@@ -184,12 +194,18 @@ def build_router(hub: Hub) -> APIRouter:
             raise HTTPException(429, "Za dużo zapytań do AI w ciągu minuty. Spróbuj za chwilę.")
         ai_calls[user.id] = [*recent, now_ts]
         try:
-            out = capture_ai.parse_with_ai(body.text, tz, datetime.now(UTC), body.kind, db)
+            out = capture_ai.parse_with_ai(body.text, tz, datetime.now(UTC), body.kind, kinds, db)
         except ai.AIError as exc:
             raise HTTPException(429 if exc.code == "rate_limited" else 502, exc.user_message()) from None
         except capture_ai.BadOutput:
             raise HTTPException(422, "AI nie zwróciło czytelnej odpowiedzi. Spróbuj przeformułować zdanie.") from None
         return {**out, "ai": True}
+
+    @router.get("/hub/registry")
+    def registry_api():
+        """What the loaded modules provide (item types, labels, deep links, capabilities), read from their manifests.
+        The UI uses it instead of per-module lists."""
+        return registry.build(hub)
 
     @router.get("/hub/search")
     def search(q: str = Query("", max_length=200), limit: int = Query(5, ge=1, le=20), db: Session = Depends(get_db)):
@@ -209,9 +225,11 @@ def build_router(hub: Hub) -> APIRouter:
                 search_log.exception("search hook of %s failed", mid)
                 db.rollback()
                 continue
-            for it in items:  # modules that open items by "#/<module>?id=N" get a ref for free (the item picker needs it)
-                if it.ref is None and it.href and (mt := re.fullmatch(rf"#/{mid}\?id=(\d+)", it.href)):
-                    it.ref = f"{mid}:{mt.group(1)}"
+            for it in items:  # modules that open items by their declared deep link get a ref for free (the item picker needs it)
+                if it.ref is None:
+                    it.ref = registry.ref_from_href(hub, mid, it.href)
+                    if it.ref is None and it.href and (mt := re.fullmatch(rf"#/{mid}\?id=(\d+)", it.href)):
+                        it.ref = f"{mid}:{mt.group(1)}"  # until every module declares `items`
             if items:
                 out.append({"module": mid, "module_name": names[mid],
                             "items": [i.model_dump(exclude_none=True) for i in items[:limit]]})
@@ -220,6 +238,18 @@ def build_router(hub: Hub) -> APIRouter:
     # --- links, tags, agenda (shared by every module) -------------------------------------------------
     def _bad(exc: links.LinkError):
         return HTTPException(422, str(exc))
+
+    @router.get("/hub/resolve")
+    def resolve_ref(ref: str = Query(..., max_length=48), db: Session = Depends(get_db)):
+        """What a ref ("tasks:5") points to now (title, subtitle, href), through the module's resolve hook. Lets a card show
+        an existing item by name without knowing the module's routes."""
+        try:
+            found = links.resolve(hub, db, [ref])
+        except links.LinkError as exc:
+            raise _bad(exc) from None
+        if ref not in found:
+            raise HTTPException(404, "Nie ma takiego elementu.")
+        return found[ref].model_dump(exclude_none=True)
 
     def _exists(db: Session, ref: str) -> None:
         try:
@@ -315,13 +345,11 @@ def build_router(hub: Hub) -> APIRouter:
     # What a fresh dashboard shows: "Dzisiaj" (tasks + events) first, then a few glanceable tiles. Everything else
     # (upcoming events, task list, news, SSH, assistant, …) is one click away in "Dodaj widget" - showing it all
     # repeated the same event in three tiles. Users who saved a layout are not affected.
-    DEFAULT_WIDGETS = [("brief", "today"), ("weather", "current"), ("mail", "unread_count"), ("shopping", "summary"),
-                       ("alarms", "next"), ("notes", "recent")]
-
+    # Which widgets that is, and in what order, is declared by the modules (manifest `widgets[].dashboard_order`).
     def default_layout() -> list[dict]:
         cat = catalog()
-        chosen = [next((w for w in cat if (w["module"], w["widget"]) == d), None) for d in DEFAULT_WIDGETS]
-        picked = [w for w in chosen if w] or cat  # nothing curated is installed: fall back to everything
+        curated = sorted((w for w in cat if w["dashboard_order"] is not None), key=lambda w: (w["dashboard_order"], w["module"], w["widget"]))
+        picked = curated or cat  # nothing curated is installed: fall back to everything
         return [{"module": w["module"], "widget": w["widget"], "size": w["default"],
                  "view": w["views"][0]["id"] if w["views"] else None} for w in picked]
 

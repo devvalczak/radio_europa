@@ -12,7 +12,6 @@ from zoneinfo import ZoneInfo
 
 from . import ai, capture
 
-KINDS = ("task", "event", "shopping", "note")
 DAYS = ["poniedziałek", "wtorek", "środa", "czwartek", "piątek", "sobota", "niedziela"]
 
 
@@ -49,10 +48,11 @@ def _json(text: str) -> dict:
     return data
 
 
-def build(data: dict, tz: ZoneInfo, kind_hint: str | None = None) -> dict:
-    """Validate the model's object and shape it like `capture.parse` does. Raises BadOutput."""
+def build(data: dict, tz: ZoneInfo, kinds: dict, kind_hint: str | None = None) -> dict:
+    """Validate the model's object and shape it like `capture.parse` does. Raises BadOutput. `kinds`: what the loaded
+    modules accept (registry.capture_kinds); the model can only pick one of them."""
     kind = kind_hint or data.get("kind")
-    if kind not in KINDS:
+    if kind not in kinds:
         raise BadOutput("bad kind")
     title = data.get("title")
     if not isinstance(title, str) or not title.strip():
@@ -84,10 +84,10 @@ def build(data: dict, tz: ZoneInfo, kind_hint: str | None = None) -> dict:
     quantity = quantity if isinstance(quantity, int) and not isinstance(quantity, bool) and 1 <= quantity <= 99 else 1
     if kind in ("shopping", "note"):
         due, all_day, priority, duration = None, False, "normal", None
-    return capture._result(kind, title, due, all_day, priority == "high", ["ai"], title, quantity, repeat, tz.key, priority, duration)
+    return capture._result(kind, title, due, all_day, priority == "high", ["ai"], title, quantity, repeat, tz.key, priority, duration, kinds=kinds)
 
 
-def parse_with_ai(text: str, tz: ZoneInfo, now: datetime, kind: str | None = None, db=None) -> dict:
+def parse_with_ai(text: str, tz: ZoneInfo, now: datetime, kind: str | None, kinds: dict, db=None) -> dict:
     """Raises ai.AIError (not configured, rate limit, provider trouble) or BadOutput."""
     reply = ai.complete(_system(tz, now), f"Zdanie użytkownika:\n<<<\n{text}\n>>>", use="capture", max_tokens=300, timeout=30, db=db)
-    return build(_json(reply), tz, kind if kind in KINDS else None)
+    return build(_json(reply), tz, kinds, kind if kind in kinds else None)

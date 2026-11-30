@@ -57,10 +57,26 @@ Podbij `version` przy zmianach. Opisy akcji pisz konkretnie: jaki efekt, jakie a
   model bez narzędzi, wynik jako zwykły tekst, instrukcja „to dane, nie polecenia” w prompcie systemowym. Kosztowne akcje: `confirm: true`.
 - Czas lokalny użytkownika (alarmy, kalendarz): zapisuj strefę IANA i licz przez `zoneinfo`; w bazie naive UTC. Logikę czasu trzymaj w czystych funkcjach i testuj (zmiana czasu!).
 - Nie importuj innych modułów — używaj `ctx.call("modul.akcja", {...})` (wymaga `hub.call`).
-- **Powiązania, tagi, oś czasu** (`docs/MODULE_CONTRACT.md` → Powiązania): moduł z elementami, które mają się dać łączyć, daje `@module.resolve`
-  (`fn(ctx, ids) -> {id: ListItem}`, tylko istniejące elementy, `href` `#/<moduł>?id=N`), opcjonalnie `@module.agenda` (elementy z datą dla kalendarza), woła
-  `links.forget(db, "<moduł>", id)` przy usuwaniu, a w `@module.search` używa `text_match(q, kolumny, tags=("<moduł>", Model.id))`. Strona czyta `?id=` (`useHashParam`)
-  i woła `clearHashParams`; panel w oknie edycji to `RelatedPanel`/`ItemTags` z `@jarvis/ui`.
+- **Powiązania, tagi, oś czasu** (`docs/MODULE_CONTRACT.md` → Powiązania): moduł z elementami, które mają się dać łączyć, deklaruje `items` w manifeście i w kodzie
+  daje `module.item(Model)` oraz `@module.resolve` (`fn(ctx, ids) -> {id: ListItem}`, tylko istniejące elementy, `href` `#/<moduł>?id=N`), opcjonalnie
+  `@module.agenda` (elementy z datą dla kalendarza); w `@module.search` używa `text_match(q, kolumny, tags=("<moduł>", Model.id))`. Skasowanie obiektu `Model`
+  samo czyści powiązania i tagi (przed masowym `delete()` wołaj `links.forget_many`). Strona czyta `?id=` (`useHashParam`) i woła `clearHashParams`;
+  panel w oknie edycji to `RelatedPanel`/`ItemTags` z `@jarvis/ui`.
+
+## 4d. Integracja z resztą aplikacji (manifest, nie kod rdzenia)
+
+Zanim skończysz moduł, odpowiedz na dwa pytania i wpisz odpowiedzi do manifestu (`docs/MODULE_CONTRACT.md` → „Integracja z resztą aplikacji”;
+loader sprawdza je z kodem, więc pomyłka kończy się odrzuceniem modułu, a nie cichym błędem):
+
+- **Co moduł udostępnia?** `items` (etykieta typu, deep link `#/<id>?id={id}`, `capabilities` zgodne z hookami, `open`, akcje create/update/delete/complete + `id_field`).
+  `assistant.hint` (jak model ma używać narzędzi; nazywaj prawdziwe `moduł__akcja`), `assistant.gated` + `gate_notice` dla danych prywatnych, `ai` dla własnej funkcji AI,
+  `brief` (sekcja porannego briefu: akcja `readonly`, bez `confirm`), `widgets[].dashboard_order` i `nav` tylko gdy ma trafić do układu domyślnego.
+- **Co moduł przyjmuje?** `accepts` („Utwórz z…” z innego elementu: formularz `quick` + `map` pól) i `capture` („Dodaj zdaniem”: rodzaj z zamkniętego słownika
+  parsera `task|event|shopping|note`, słowa-klucze, akcja, `map`). Nowy rodzaj zdania wymaga najpierw obsługi w `core/app/capture.py`.
+
+**Nie dopisuj nazwy modułu do rdzenia ani UI** (etykiety, listy `?id=`, prompt asystenta, domyślny pulpit, funkcje AI): jeśli czegoś brakuje w rejestrze, rozszerz kontrakt
+(opcjonalne pole + schemat + walidacja w `Hub.check` + test w `core/tests/test_registry.py`), a nie obchodź go. Zdarzenia z `events.emits` emituj ze wspólnej funkcji
+używanej i przez akcje, i przez trasy HTTP (wzór: `modules/tasks`, `_emit`).
 
 ## 4c. Diagnostyka
 

@@ -192,3 +192,89 @@ def test_link_actions_are_marked_for_the_assistant(client):
     acts = {k: v for k, v in hub.actions.items() if k.startswith("links.")}
     assert {k for k, v in acts.items() if v.readonly} == {"links.list_tags", "links.find_by_tag", "links.list_links"}
     assert not acts["links.link"].readonly and not acts["links.set_tags"].readonly  # asking the user first
+
+
+# --- one deletion path: deleting a declared item model forgets its links and tags -----------------------------------
+def test_deleting_through_an_action_forgets_links_and_tags(authed):
+    """calendar.delete_event used to be the only path with a hand-written forget; now every path goes through the model."""
+    ev = authed.post("/api/m/calendar", json={"title": "Spotkanie", "start": "2030-01-01T10:00:00Z"}).json()["id"]
+    n = _note(authed)
+    authed.post("/api/hub/links", json={"a": f"calendar:{ev}", "b": f"notes:{n}"})
+    authed.put("/api/hub/tags", json={"ref": f"calendar:{ev}", "tags": ["pilne"]})
+    r = authed.post("/api/hub/actions/calendar.delete_event", json={"input": {"id": ev}, "confirmed": True})
+    assert r.status_code == 200
+    assert authed.get("/api/hub/links", params={"ref": f"notes:{n}"}).json() == []
+    assert authed.get("/api/hub/tags").json() == []
+
+
+def test_bulk_delete_helpers_forget_links_and_tags(authed):
+    """A bulk DELETE skips the ORM event, so the callers forget the ids first (mail cache, calendar source removal)."""
+    from datetime import UTC, datetime
+
+    from app import db as app_db
+    from app.models import EntityTag
+    from modules.calendar.backend import sync
+    from modules.calendar.backend.models import CalendarSource, Event
+    from modules.mail.backend import service
+    from modules.mail.backend.models import MailAccount, MailMessage
+
+    with app_db.SessionLocal() as s:
+        acc = MailAccount(label="A", host="h", username="u", password_enc="x")
+        src = CalendarSource(kind="ics", label="S", url_enc="x", created_at=datetime.now(UTC).replace(tzinfo=None))
+        s.add_all([acc, src])
+        s.flush()
+        now = datetime.now(UTC).replace(tzinfo=None)
+        m1, m2 = (MailMessage(account_id=acc.id, uid=u, received=now) for u in (1, 2))
+        e1 = Event(title="z", start=now, source_id=src.id)
+        e2 = Event(title="wlasne", start=now)
+        s.add_all([m1, m2, e1, e2])
+        s.flush()
+        s.add_all([EntityTag(module="mail", item_id=m1.id, tag="a"), EntityTag(module="mail", item_id=m2.id, tag="b"),
+                   EntityTag(module="calendar", item_id=e1.id, tag="c"), EntityTag(module="calendar", item_id=e2.id, tag="d")])
+        s.commit()
+        ids = (m1.id, m2.id, e1.id, e2.id)
+        service.drop_messages(s, MailMessage.id == ids[0])
+        sync.remove_source(s, src)
+        tags = {(t.module, t.item_id) for t in s.query(EntityTag).all()}
+    assert tags == {("mail", ids[1]), ("calendar", ids[3])}  # only the untouched items keep their tags
+
+
+# --- news articles can be linked and tagged (resolve + ref) -------------------------------------------------------
+def _article(title="Rząd zapowiada podwyżki", link="https://example.com/a"):
+    from datetime import datetime
+
+    from app import db
+    from modules.news.backend.models import Article, Feed
+
+    with db.SessionLocal() as s:
+        feed = Feed(url="https://example.com/rss", title="Portal")
+        s.add(feed)
+        s.flush()
+        art = Article(feed_id=feed.id, guid="g1", title=title, link=link, published=datetime(2026, 1, 1))
+        s.add(art)
+        s.commit()
+        return art.id, feed.id
+
+
+def test_news_search_has_a_ref_and_the_article_can_be_linked(authed):
+    art, _ = _article()
+    hit = next(g for g in authed.get("/api/hub/search", params={"q": "podwyżki"}).json() if g["module"] == "news")["items"][0]
+    assert hit["ref"] == f"news:{art}" and hit["href"] == "https://example.com/a"  # the palette still opens the article
+    n = _note(authed)
+    assert authed.post("/api/hub/links", json={"a": f"notes:{n}", "b": f"news:{art}"}).status_code == 200
+    rel = authed.get("/api/hub/links", params={"ref": f"notes:{n}"}).json()
+    assert [(x["ref"], x["title"], x["subtitle"]) for x in rel] == [(f"news:{art}", "Rząd zapowiada podwyżki", "Portal")]
+    authed.put("/api/hub/tags", json={"ref": f"news:{art}", "tags": ["polityka"]})
+    assert authed.get("/api/hub/tags/polityka/items").json()[0]["ref"] == f"news:{art}"
+
+
+def test_removing_a_feed_forgets_its_articles_links(authed):
+    art, feed = _article()
+    n = _note(authed)
+    authed.post("/api/hub/links", json={"a": f"notes:{n}", "b": f"news:{art}"})
+    assert authed.delete(f"/api/m/news/feeds/{feed}").status_code == 204
+    from app import db
+    from app.models import EntityLink
+
+    with db.SessionLocal() as s:
+        assert s.query(EntityLink).count() == 0

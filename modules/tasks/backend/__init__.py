@@ -15,8 +15,9 @@ from pydantic import AwareDatetime, BaseModel, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app import ai, links
+from app import ai
 from app.db import get_db
+from app.hub import hub
 from app.sdk import (ActionError, AgendaItem, ButtonSpec, ButtonsBlock, Check, Ctx, ListBlock, ListItem, Module, Reminder, StatBlock,
                      TextBlock, WidgetOpts, text_match)
 from app.timeutil import iso_z, to_utc_naive, utcnow
@@ -26,6 +27,7 @@ from .recurrence import next_due
 
 router = APIRouter()  # /api/m/tasks, login required
 module = Module(router=router)
+module.item(Task)
 
 PRIORITY_RANK = {"high": 0, "normal": 1, "low": 2}
 MAX_REMIND_MINUTES = 7 * 24 * 60
@@ -95,6 +97,12 @@ def _get(db: Session, task_id: int) -> Task:
     return t
 
 
+def _emit(db: Session):
+    """The events of this module for code that has no Ctx (the HTTP routes): the page, the notification button and the
+    assistant all announce the same task_created / task_done."""
+    return Ctx(db, "tasks", hub).emit
+
+
 def _create(db: Session, body: TaskIn, emit=None) -> dict:
     t = Task(created_at=utcnow())
     _apply(t, body)
@@ -155,7 +163,7 @@ def list_tasks(done: bool = False, limit: int = Query(200, ge=1, le=500), db: Se
 
 @router.post("", status_code=201)
 def create_task(body: TaskIn, db: Session = Depends(get_db)):
-    return _create(db, body)
+    return _create(db, body, emit=_emit(db))
 
 
 @router.get("/{task_id}")
@@ -177,7 +185,7 @@ class DoneIn(BaseModel):
 
 @router.post("/{task_id}/done")
 def mark_done(task_id: int, body: DoneIn, db: Session = Depends(get_db)):
-    return _set_done(db, _get(db, task_id), body.done)
+    return _set_done(db, _get(db, task_id), body.done, emit=_emit(db))
 
 
 class SnoozeIn(BaseModel):
@@ -247,7 +255,6 @@ def autofill(task_id: int, db: Session = Depends(get_db)):
 @router.delete("/{task_id}", status_code=204)
 def delete_task(task_id: int, db: Session = Depends(get_db)):
     db.delete(_get(db, task_id))
-    links.forget(db, "tasks", task_id)
     db.commit()
 
 
@@ -257,7 +264,6 @@ def clear_done(db: Session = Depends(get_db)):
     rows = db.scalars(select(Task).where(Task.done.is_(True))).all()
     for t in rows:
         db.delete(t)
-        links.forget(db, "tasks", t.id)
     db.commit()
     return {"deleted": len(rows)}
 
@@ -352,7 +358,7 @@ def collect_reminders(db: Session, now: datetime) -> list[Reminder]:
 
 
 def _reminder(t: Task) -> Reminder:
-    return Reminder(title=f"Zadanie: {t.title}", body=t.notes[:140], url="/#/tasks", actions=[
+    return Reminder(title=f"Zadanie: {t.title}", body=t.notes[:140], url=f"/#/tasks?id={t.id}", actions=[
         {"id": "done", "title": "Zrobione", "url": f"/api/m/tasks/{t.id}/done", "body": {"done": True}},
         {"id": "snooze", "title": "Za 1 h", "url": f"/api/m/tasks/{t.id}/snooze", "body": {"minutes": 60}},
     ])

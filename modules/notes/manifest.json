@@ -2,7 +2,7 @@
   "contract": 1,
   "id": "notes",
   "name": "Notatki",
-  "version": "0.2.0",
+  "version": "0.6.0",
   "description": "Notatki w Markdownie z tagami i wyszukiwaniem.",
   "widgets": [
     {
@@ -25,7 +25,8 @@
           "id": "pinned",
           "title": "Przypięte"
         }
-      ]
+      ],
+      "dashboard_order": 60
     }
   ],
   "actions": [
@@ -37,6 +38,49 @@
       "name": "search",
       "description": "Szuka notatek po tekście w tytule lub treści.",
       "readonly": true
+    }
+  ],
+  "items": [
+    {
+      "type": "note",
+      "label": "Notatka",
+      "href": "#/notes?id={id}",
+      "capabilities": [
+        "search",
+        "resolve"
+      ],
+      "open": "edit",
+      "actions": {
+        "create": "create"
+      }
+    }
+  ],
+  "capture": {
+    "kind": "note",
+    "title": "Notatka",
+    "keywords": [
+      "notatka",
+      "notatkę"
+    ],
+    "action": "create",
+    "map": {
+      "title": "content"
+    },
+    "saved": "Dodano notatkę",
+    "order": 40
+  },
+  "accepts": [
+    {
+      "id": "from_item",
+      "from": [
+        "item"
+      ],
+      "title": "Notatka",
+      "quick": "new",
+      "map": {
+        "body": "content"
+      },
+      "order": 30
     }
   ],
   "quick": [
@@ -53,5 +97,12 @@
       ],
       "success": "Dodano notatkę"
     }
-  ]
+  ],
+  "assistant": {
+    "hint": "„Zapamiętaj” lub dłuższy tekst to notatka (notes__create)."
+  },
+  "nav": {
+    "tabbar_default": true,
+    "order": 30
+  }
 }

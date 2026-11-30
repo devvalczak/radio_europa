@@ -12,8 +12,9 @@ Stan na koniec ostatniej sesji. Czytaj razem z `CLAUDE.md` (zasady, komendy, pu�
 - **Środowisko pracy użytkownika:** macOS + VS Code, **bez Pythona/Node na hoście** — rozwój w kontenerze (`dev/Dockerfile`,
   `docker-compose.dev.yml`, `.devcontainer/`, `make dev` albo „Reopen in Container” + `make dev-local`). Produkcja: Linux + Docker.
   Instrukcje: `docs/URUCHOMIENIE.md` (punkty 1–10 produkcja, 11 dev).
-- Backend: 446 testów (`make test`), frontend: `cd frontend && npm run build`, E2E `frontend/scripts/e2e-smoke.mjs` (konto → pulpit → kopia → Diagnostyka →
-  powiązanie zadania z notatką → zadanie w kalendarzu). Ostatnia migracja: `0016_ai_profiles` (0014 linki i tagi, 0015 priorytet i czas zadań, 0016 połączenia AI).
+- Backend: 522 testy (`make test`), frontend: `cd frontend && npm run build`, E2E `frontend/scripts/e2e-smoke.mjs` (konto → pulpit → kopia → Diagnostyka →
+  powiązanie zadania z notatką → zadanie w kalendarzu). Ostatnia migracja: `0017_mail_ids_never_reused` (0014 linki i tagi, 0015 priorytet i czas zadań, 0016 połączenia AI,
+  0017 AUTOINCREMENT dla `mail_messages`). **Gałąź `claude/personal-dashboard-app-nted7h` ma o jedną sesję więcej niż `main`** (integracja przez manifest, sekcja 4a); do `main` na prośbę.
 - **Wygoda codziennego użycia (wcześniejsza sesja):**
   - **Ekran „Dziś”** (`frontend/src/Today.tsx`, `#/today`): zadania (dziś + po terminie, odhaczanie z „Cofnij”), wydarzenia, pogoda, poczta,
     zakupy; sekcje ładują się niezależnie przez akcje tylko-do-odczytu hubu. **Teraz ekranem startowym jest Pulpit** (kafelek „Dzisiaj”),
@@ -115,7 +116,7 @@ Po analizie kodu i przejściu przez uruchomioną aplikację (desktop + telefon) 
   modeli”, „Sprawdź połączenie” i „Sprawdź narzędzia”; potem czat asystenta, „Zaplanuj dzień” w kafelku „Dzisiaj”, dodanie zadania (uzupełnianie priorytetu i czasu). Wyniki
   wklej w kolejnej sesji; prompty planu dnia i uzupełniania są założeniami, nie sprawdzonymi u żywego modelu.
 - **Nie zrobione / na później:** „Dzisiaj” w briefie nadal składa się z `BUILDERS` (nie z agendy); `#/today` został jako osobny ekran; „Utwórz z…”
-  w newsach (artykuły nie mają `resolve`); kalendarz nie tworzy wydarzeń cyklicznych; nie sprawdzone na prawdziwym telefonie ani w E2E. Link do maila
+  w newsach (artykuły mają już `resolve` i `ref`, brakuje tylko przycisku na stronie newsów); kalendarz nie tworzy wydarzeń cyklicznych; nie sprawdzone na prawdziwym telefonie ani w E2E. Link do maila
   znika, gdy cache poczty usunie wiadomość (best effort).
 
 ### A. Weryfikacja na żywo (lista kontrolna, wciąż otwarta)
@@ -136,6 +137,26 @@ Instrukcja dla użytkownika krok po kroku: **`docs/URUCHOMIENIE.md`**. Sandbox n
 Kopie zapasowe (`core/app/backup.py`, Ustawienia → „Kopie zapasowe”, `make backup`/`make restore`; lustro `JARVIS_BACKUP_MIRROR_DIR`
 do wybrania przez użytkownika), baner 2FA (użytkownik musi włączyć sam), CI (`.github/workflows/ci.yml`).
 
+### 4a. Integracja modułów przez manifest (ostatnia sesja, kontrakt v1 rozszerzony wstecznie)
+
+Moduły **deklarują** w manifeście, co udostępniają i przyjmują; rdzeń, UI i asystent czytają rejestr (`core/app/registry.py`, `GET /api/hub/registry`, SDK `useRegistry()`).
+Pełny opis: `docs/MODULE_CONTRACT.md` → „Integracja z resztą aplikacji”. Co się zmieniło:
+
+- **Nowe pola manifestu (opcjonalne):** `items` (typ elementu, deep link, `capabilities` 1:1 z hookami, `open`, akcje, `autofill`), `accepts` („Utwórz z…”), `capture` („Dodaj zdaniem”),
+  `assistant` (`hint`, `gated`, `gate_notice`), `ai`, `brief`, `nav`, `widgets[].dashboard_order`. `Hub.check` (`core/app/hub.py`) sprawdza je z kodem; `strict_integration=True`:
+  hook `resolve`/`agenda`/`reminders` albo `assistant_access` bez deklaracji = moduł odrzucony. Zadeklarowane: notes, tasks, calendar, alarms, mail, shopping, news (artykuły), brief, assistant, links.
+- **Znikły wpisy „per case”:** `MODULE_LABEL`, `DEEP`, listy `?id=` i warunek autofill w UI; `CreateFrom` (3 pozycje na sztywno); `PREFIXES`/`FORCE`/`_result`/`KINDS` w parserze zdań
+  (parser dat zostaje w rdzeniu, rodzaje i mapowania z manifestów); `DEFAULT_WIDGETS`; `DEFAULT` paska kart; `USES` AI (żywa lista z manifestów); prompt asystenta (podpowiedzi per moduł),
+  `ITEM_ROUTE` (zastąpiony `GET /api/hub/resolve?ref=`); wywołania akcji w `BUILDERS` briefu.
+- **Jedna ścieżka usuwania:** `module.item(Model)` + `after_delete` czyści powiązania i tagi; masowe `delete()` przez `links.forget_many` (poczta, źródło kalendarza, newsy).
+- **Jedna bramka AI:** `hub.assistant_hidden(db)`; poczta bez zgody jest wycięta z narzędzi, promptu, stanu czatu i odpowiedzi `links`. Brief składa się bez AI i czyta pocztę (nadawcy/tematy na stronie, w push licznik).
+- **Poprawki znalezione przy okazji:** trwałe id maili (migracja 0017, `mail.get_message` przyjmuje też `id`), `task_created`/`task_done`/`event_created` emitowane także z tras REST i przycisku „Zrobione”,
+  powiadomienia zadań/kalendarza/alarmów otwierają konkretny element (`?id=`), alarmy mają edycję, tagi i „Powiązane”, newsy `resolve` i `ref`, zadania deklarują `ai.complete`.
+- **Zostało własnym kodem (świadomie):** ekran „Dziś” (`Today.tsx`) i kafelek „Dzisiaj” (`modules/brief/frontend/today.tsx`) wołają akcje po nazwach (wyjątek z kontraktu); nowy rodzaj zdania w „Dodaj zdaniem”
+  wymaga najpierw obsługi w `capture.py`; jeden typ elementu na moduł (adres `<moduł>:<id>` bez typu); nikt nie subskrybuje zdarzeń (`@module.on`) — brak sensownego pierwszego odbiorcy.
+- **Nieweryfikowane:** karta zatwierdzenia asystenta z nazwą elementu z `/api/hub/resolve` (UI sprawdzone tsc i testami backendu, nie z żywym AI), AI nadal nigdy nie sprawdzone u prawdziwego dostawcy.
+  Zrzuty (9 motywów, desktop i telefon) obejrzane dla alarmów, „Utwórz z…”, „Dodaj zdaniem”, pulpitu i Ustawień.
+
 ## 5. Zrobione (przegląd)
 
 Rdzeń i moduły: patrz sekcja 1 i `CLAUDE.md` („Stan i plan”). Wcześniejsze sesje: zadania z terminami, poranny brief (push), wyszukiwanie
@@ -153,7 +174,7 @@ Kontynuujemy projekt Jarvis w repo radio_europa. Przeczytaj CLAUDE.md, docs/HAND
 Najpierw git pull, make test (albo make dev-local-init) i cd frontend && npm run build — wszystko ma być zielone.
 [Jeśli już uruchomiłem aplikację: napisz gdzie (Mac dev / Linux make up) i wklej moje uwagi z używania. Diagnostyki nie
 poprawiamy, dopóki sam nie wkleję jej wyniku.]
-Cel sesji: [wpisz]. Kandydaci z sekcji 4 „Nie zrobione”: poranny brief i „Dziś” z jednej agendy, „Utwórz z…” w newsach, wydarzenia
+Cel sesji: [wpisz]. Kandydaci z sekcji 4 „Nie zrobione” i 4a „Zostało własnym kodem”: poranny brief i „Dziś” z jednej agendy, „Utwórz z…” w newsach, wydarzenia
 cykliczne, weryfikacja na żywo (w tym AI u prawdziwego dostawcy — wkleję wyniki z Ustawienia → AI). Nie dodawaj nowych modułów ani ekranów bez pytania. Zacznij od analizy, zaproponuj plan, PYTAJ MNIE o zdanie i implementuj dopiero po akceptacji.
 Pracuję na macOS w VS Code bez Pythona/Node na hoście (dev w Dockerze) — komendy dla mnie podawaj w tej formie (make dev,
 make dev-test, make dev-build). Każdy ekran sprawdź we wszystkich motywach i na telefonie. Poprawki wypychaj na swoją gałąź;

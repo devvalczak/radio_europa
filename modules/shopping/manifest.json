@@ -2,7 +2,7 @@
   "contract": 1,
   "id": "shopping",
   "name": "Zakupy",
-  "version": "0.1.0",
+  "version": "0.6.0",
   "description": "Planer zakupów: produkty dopasowywane w sklepie EMMA (Opole), ceny, termin dostawy i lista do koszyka.",
   "widgets": [
     {
@@ -14,7 +14,8 @@
       ],
       "default": "1x1",
       "refresh": 300,
-      "description": "Liczba pozycji, suma i najbliższy termin dostawy."
+      "description": "Liczba pozycji, suma i najbliższy termin dostawy.",
+      "dashboard_order": 40
     },
     {
       "id": "list",
@@ -72,6 +73,40 @@
       "description": "Odświeża ceny, dopasowania i termin dostawy ze sklepu EMMA."
     }
   ],
+  "items": [
+    {
+      "type": "item",
+      "label": "Zakupy",
+      "href": "#/shopping?id={id}",
+      "capabilities": [
+        "search",
+        "resolve"
+      ],
+      "open": "edit",
+      "actions": {
+        "create": "add_item",
+        "update": "update_item",
+        "delete": "remove_item",
+        "id_field": "id"
+      }
+    }
+  ],
+  "capture": {
+    "kind": "shopping",
+    "title": "Zakupy",
+    "keywords": [
+      "zakupy",
+      "kup",
+      "kupić"
+    ],
+    "action": "add_item",
+    "map": {
+      "title": "query",
+      "quantity": "quantity"
+    },
+    "saved": "Dodano do zakupów",
+    "order": 30
+  },
   "tasks": [
     {
       "id": "refresh",
@@ -96,5 +131,15 @@
       ],
       "success": "Dodano do listy zakupów"
     }
-  ]
+  ],
+  "assistant": {
+    "hint": "Rzeczy do kupienia to zakupy (shopping__add_item)."
+  },
+  "brief": {
+    "section": "shopping",
+    "title": "Zakupy",
+    "action": "list_items",
+    "order": 50,
+    "default": true
+  }
 }

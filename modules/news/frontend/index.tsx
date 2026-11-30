@@ -1,5 +1,5 @@
-import { ApiError, createT, moduleApi, ModuleDef } from "@jarvis/sdk";
-import { Button, Card, ErrorText, Muted, PageTitle, Row } from "@jarvis/ui";
+import { ApiError, clearHashParams, createT, moduleApi, ModuleDef, useHashParam } from "@jarvis/sdk";
+import { Button, Card, ErrorText, Muted, PageTitle, Row, toast } from "@jarvis/ui";
 import { useCallback, useEffect, useState } from "react";
 import pl from "../locales/pl.json";
 
@@ -43,6 +43,25 @@ function Page() {
       .catch(() => setError(t("loadFailed")));
   }, []);
   useEffect(load, [load]);
+
+  // #/news?id=5 (links, tags): scroll to that article and mark it for a moment
+  const deep = useHashParam("id");
+  const [marked, setMarked] = useState<number | null>(null);
+  useEffect(() => {
+    if (!deep || articles.length === 0) return;
+    clearHashParams();
+    const id = Number(deep);
+    if (!articles.some((a) => a.id === id)) {
+      toast(t("articleGone"), { tone: "error" });
+      return;
+    }
+    setMarked(id);
+    const timer = setTimeout(() => setMarked(null), 4000);
+    return () => clearTimeout(timer);
+  }, [deep, articles]);
+  useEffect(() => {
+    if (marked) document.getElementById(`article-${marked}`)?.scrollIntoView({ block: "center" });
+  }, [marked]);
 
   const run = async (fn: () => Promise<unknown>, fallback: string) => {
     setBusy(true);
@@ -93,7 +112,7 @@ function Page() {
         {articles.length === 0 && <Muted>{t("noArticles")}</Muted>}
         <ul className="list">
           {articles.map((a) => (
-            <li key={a.id}>
+            <li key={a.id} id={`article-${a.id}`} className={marked === a.id ? "marked" : ""}>
               <span className="grow">
                 {a.link ? <a href={a.link} target="_blank" rel="noopener noreferrer">{a.title}</a> : a.title}
                 <small className="muted block">{a.source} · {when(a.published)}</small>

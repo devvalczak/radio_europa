@@ -1,4 +1,4 @@
-import { api, ModuleDef } from "@jarvis/sdk";
+import { api, loadRegistry, ModuleDef, useRegistry } from "@jarvis/sdk";
 import { ConfirmHost, Dialog, ErrorBoundary, Kbd, ModuleIcon, Toaster } from "@jarvis/ui";
 import { useEffect, useState } from "react";
 import type { AuthStatus } from "./App";
@@ -59,9 +59,11 @@ export function Shell({ status, onChange }: { status: AuthStatus; onChange: () =
   const [modules, setModules] = useState<ModuleInfo[]>([]);
   const [drawer, setDrawer] = useState(false);
   const tabVersion = useTabbarVersion(); // Settings changes the bar from another tree
+  useRegistry(); // the default bar comes from the manifests: redraw when they arrive
 
   useEffect(() => {
     installErrorReporting(); // the shell renders only after login: the report endpoint needs a session
+    loadRegistry().catch(() => undefined); // item types, labels and deep links from the manifests (retried when a component asks)
     api<ModuleInfo[]>("/modules").then(setModules).catch(() => setModules([]));
   }, []);
   useEffect(() => {

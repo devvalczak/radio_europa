@@ -39,6 +39,17 @@ def summary(ctx: Ctx):
 
 # Models go in backend/models.py (subclass app.db.Base) and are imported here; then run
 # `make migration m="add {id} tables"` and commit the generated file in core/migrations/versions.
+#
+# Integration with the rest of the app is DECLARED in manifest.json, and the loader checks it against this file
+# (docs/MODULE_CONTRACT.md -> "Integracja z resztą aplikacji"). When this module gets items of its own (a model):
+#   module.item(Model)               + manifest `items`: label, deep link "#/{id}?id={{id}}", capabilities, actions
+#   @module.search / @module.resolve   (and @module.agenda, @module.reminders if the items have dates), each one
+#                                      listed in `items[].capabilities`; the page reads ?id= (useHashParam)
+#   manifest `accepts`               what this module creates from another item ("Utwórz z…")
+#   manifest `capture`               what a sentence in "Dodaj zdaniem" can become here
+#   manifest `assistant.hint`        how the AI assistant should use these tools (it names real tools; a test checks)
+#   manifest `ai`, `brief`, `nav`, `widgets[].dashboard_order`   AI functions, a morning brief section, tab bar, default dashboard
+# Deleting a row of the `items` model forgets its links and tags by itself; a bulk DELETE needs links.forget_many first.
 '''
 
 FRONTEND = '''import {{ createT, ModuleDef }} from "@jarvis/sdk";
@@ -77,7 +88,8 @@ def scaffold(module_id: str, modules_dir: Path) -> Path:
         "version": "0.1.0",
         "description": f"{title}.",
         "widgets": [{"id": "summary", "title": title, "sizes": ["1x1", "2x1"], "default": "1x1", "refresh": 300}],
-        "actions": [{"name": "status", "description": f"Sprawdza, czy moduł {title} działa."}],
+        "actions": [{"name": "status", "description": f"Sprawdza, czy moduł {title} działa.", "readonly": True}],
+        "assistant": {"hint": f"{module_id}__status sprawdza, czy moduł {title} działa."},
     }
     (root / "manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     (root / "icon.svg").write_text(ICON)

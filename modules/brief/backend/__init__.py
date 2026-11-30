@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
 
+from app import registry
 from app.db import get_db
 from app.hub import HubError, hub
 from app.sdk import ActionError, ButtonSpec, ButtonsBlock, Check, Ctx, ListBlock, ListItem, Module, Reminder, TextBlock, WidgetOpts
@@ -24,14 +25,11 @@ router = APIRouter()  # /api/m/brief, login required
 module = Module(router=router)
 log = logging.getLogger("jarvis.brief")
 
-SECTIONS = {  # id -> (title, href)
-    "weather": ("Pogoda", "#/weather"),
-    "calendar": ("Kalendarz", "#/calendar"),
-    "tasks": ("Zadania", "#/tasks"),
-    "mail": ("Poczta", "#/mail"),
-    "shopping": ("Zakupy", "#/shopping"),
-    "news": ("Wiadomości", "#/news"),
-}
+def sections() -> dict:
+    """The sections modules offer, from their manifests (`brief`): {id: {title, href, action, input, default}}."""
+    return registry.brief_sections(hub)
+
+
 LATE_LIMIT = timedelta(hours=3)  # server was off at brief time: still send within 3 h, then skip that day
 PUSH_BODY_MAX = 900
 
@@ -42,7 +40,7 @@ class SettingsIn(BaseModel):
     time: str = Field(default="07:00", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
     tz: str = Field(default="Europe/Warsaw", max_length=64)
     days: list[int] = Field(default=[1, 2, 3, 4, 5, 6, 7], max_length=7)
-    sections: list[str] = Field(default=["weather", "calendar", "tasks", "mail", "shopping"], max_length=len(SECTIONS))
+    sections: list[str] = Field(default_factory=lambda: [k for k, v in sections().items() if v["default"]], max_length=20)
 
     @field_validator("tz")
     @classmethod
@@ -63,9 +61,10 @@ class SettingsIn(BaseModel):
     @field_validator("sections")
     @classmethod
     def _sections(cls, v: list[str]) -> list[str]:
-        if unknown := set(v) - set(SECTIONS):
+        known = sections()
+        if unknown := set(v) - set(known):
             raise ValueError(f"unknown sections: {sorted(unknown)}")
-        return [s for s in SECTIONS if s in v]  # canonical order
+        return [s for s in known if s in v]  # canonical order
 
 
 def _settings_out(s: BriefSettings | None) -> dict:
@@ -79,7 +78,7 @@ def _settings_out(s: BriefSettings | None) -> dict:
 
 
 def _sections_meta() -> list[dict]:
-    return [{"id": k, "title": t} for k, (t, _) in SECTIONS.items()]
+    return [{"id": k, "title": v["title"]} for k, v in sections().items()]
 
 
 # --- composing ----------------------------------------------------------------------------------------------------
@@ -110,8 +109,8 @@ def _deg(v: float) -> str:
     return f"{round(v)}°"
 
 
-def _weather(ctx: Ctx, tz: ZoneInfo, today: date) -> dict | None:
-    w = _call(ctx, "weather.get_weather", {"days": 1})
+# One writer per section id: it turns what the module's declared action returned into the lines of the brief.
+def _weather(w: Any, tz: ZoneInfo, today: date) -> dict | None:
     if not w or not w.get("current"):
         return None
     cur = w["current"]
@@ -124,8 +123,7 @@ def _weather(ctx: Ctx, tz: ZoneInfo, today: date) -> dict | None:
     return {"summary": line, "lines": [line]}
 
 
-def _calendar(ctx: Ctx, tz: ZoneInfo, today: date) -> dict | None:
-    events = _call(ctx, "calendar.list_events", {"days": 2})
+def _calendar(events: Any, tz: ZoneInfo, today: date) -> dict | None:
     if events is None:
         return None
     mine = []
@@ -140,8 +138,7 @@ def _calendar(ctx: Ctx, tz: ZoneInfo, today: date) -> dict | None:
     return {"summary": f"Kalendarz: {mine[0]}{more}", "lines": mine}
 
 
-def _tasks(ctx: Ctx, tz: ZoneInfo, today: date) -> dict | None:
-    tasks = _call(ctx, "tasks.list_tasks", {"scope": "soon", "days": 2, "limit": 50})
+def _tasks(tasks: Any, tz: ZoneInfo, today: date) -> dict | None:
     if tasks is None:
         return None
     overdue = [t for t in tasks if t.get("overdue")]
@@ -155,8 +152,7 @@ def _tasks(ctx: Ctx, tz: ZoneInfo, today: date) -> dict | None:
     return {"summary": f"Zadania: {', '.join(parts)}", "lines": lines}
 
 
-def _mail(ctx: Ctx, tz: ZoneInfo, today: date) -> dict | None:
-    unread = _call(ctx, "mail.list_unread", {"limit": 50})
+def _mail(unread: Any, tz: ZoneInfo, today: date) -> dict | None:
     if unread is None:
         return None
     if not unread:
@@ -167,8 +163,7 @@ def _mail(ctx: Ctx, tz: ZoneInfo, today: date) -> dict | None:
     return {"summary": f"Poczta: {n}{'+' if n >= 50 else ''} nieprzeczytanych", "lines": lines}
 
 
-def _shopping(ctx: Ctx, tz: ZoneInfo, today: date) -> dict | None:
-    o = _call(ctx, "shopping.list_items")
+def _shopping(o: Any, tz: ZoneInfo, today: date) -> dict | None:
     if not o:
         return None
     s = o["summary"]
@@ -180,8 +175,7 @@ def _shopping(ctx: Ctx, tz: ZoneInfo, today: date) -> dict | None:
     return {"summary": f"Zakupy: {line}", "lines": [line]}
 
 
-def _news(ctx: Ctx, tz: ZoneInfo, today: date) -> dict | None:
-    items = _call(ctx, "news.list_headlines", {"hours": 12, "limit": 3})
+def _news(items: Any, tz: ZoneInfo, today: date) -> dict | None:
     if not items:
         return None
     lines = [a["title"] for a in items]
@@ -198,11 +192,14 @@ def compose(ctx: Ctx, s: BriefSettings | SettingsIn, now: datetime | None = None
     today = local.date()
     wanted = s.sections if isinstance(s.sections, list) else [x for x in s.sections.split(",") if x]
     out = []
+    known = sections()
     for sid in wanted:
-        part = BUILDERS[sid](ctx, tz, today)
+        spec, write = known.get(sid), BUILDERS.get(sid)
+        if spec is None or write is None:
+            continue  # its module is off now, or nobody here knows how to write it
+        part = write(_call(ctx, spec["action"], spec["input"]), tz, today)
         if part:
-            title, href = SECTIONS[sid]
-            out.append({"id": sid, "title": title, "href": href, **part})
+            out.append({"id": sid, "title": spec["title"], "href": spec["href"], **part})
     weekday = ["poniedziałek", "wtorek", "środa", "czwartek", "piątek", "sobota", "niedziela"][today.weekday()]
     title = f"Dzień dobry — {weekday}, {today.day}.{today.month:02d}"
     body = "\n".join(p["summary"] for p in out) or "Nic szczególnego na dziś."

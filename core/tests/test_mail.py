@@ -412,3 +412,65 @@ def test_background_task_runs_through_the_scheduler(authed, pushes):
     add(authed)
     scheduler._last_run.clear()
     assert "mail.sync" in scheduler.run_tasks(force=True)
+
+
+# --- stable message ids (migration 0017) ----------------------------------------------------------------------
+def test_get_message_by_cache_id_or_by_account_and_uid(authed):
+    add(authed)
+    acc = authed.post("/api/hub/actions/mail.list_accounts", json={}).json()["result"]
+    un = authed.post("/api/hub/actions/mail.list_unread", json={"input": {"limit": 5}}).json()["result"]
+    row = next(m for m in un if m["uid"] == 3)
+    by_id = authed.post("/api/hub/actions/mail.get_message", json={"input": {"id": row["id"]}}).json()["result"]
+    by_uid = authed.post("/api/hub/actions/mail.get_message", json={"input": {"account_id": acc[0]["id"], "uid": 3}}).json()["result"]
+    assert by_id["text"] == by_uid["text"] and "Promocje" in by_id["text"]
+    assert authed.post("/api/hub/actions/mail.get_message", json={"input": {"id": 99999}}).status_code == 404
+    assert authed.post("/api/hub/actions/mail.get_message", json={"input": {}}).status_code == 422
+    assert authed.post("/api/hub/actions/mail.get_message", json={"input": {"uid": 3}}).status_code == 422
+
+
+def test_message_ids_are_not_reused_after_the_cache_is_emptied(authed):
+    from datetime import datetime
+
+    from app import db
+    from modules.mail.backend import service
+    from modules.mail.backend.models import MailAccount, MailMessage
+
+    with db.SessionLocal() as s:
+        acc = MailAccount(label="A", host="h", username="u", password_enc="x")
+        s.add(acc)
+        s.flush()
+        first = MailMessage(account_id=acc.id, uid=1, received=datetime(2026, 1, 1))
+        s.add(first)
+        s.commit()
+        old_id = first.id
+        service.drop_messages(s, MailMessage.account_id == acc.id)  # what a resync after a renumbered mailbox does
+        s.commit()
+        again = MailMessage(account_id=acc.id, uid=1, received=datetime(2026, 1, 1))
+        s.add(again)
+        s.commit()
+        assert again.id > old_id  # a link `mail:<old_id>` can never point at this message
+
+
+def test_migration_keeps_rows_and_stops_id_reuse(tmp_path):
+    from alembic import command
+    from alembic.config import Config
+    from sqlalchemy import create_engine
+
+    from app import migrate
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'old.db'}")
+    cfg = Config(str(migrate._INI))
+    with engine.begin() as conn:
+        cfg.attributes["connection"] = conn
+        command.upgrade(cfg, "0016")
+        conn.exec_driver_sql("INSERT INTO mail_accounts (label, host, port, security, username, password_enc, folder, enabled, notify, "
+                             "notify_senders, last_uid, unread_count, created_at) VALUES ('A','h',993,'ssl','u','x','INBOX',1,1,'',0,0,'2026-01-01')")
+        for uid in (1, 2, 3):
+            conn.exec_driver_sql("INSERT INTO mail_messages (account_id, uid, from_name, from_addr, subject, snippet, received, seen) "
+                                 f"VALUES (1,{uid},'','','s{uid}','','2026-01-01',0)")
+        command.upgrade(cfg, "0017")
+        assert [r[0] for r in conn.exec_driver_sql("SELECT subject FROM mail_messages ORDER BY id")] == ["s1", "s2", "s3"]
+        conn.exec_driver_sql("DELETE FROM mail_messages")
+        conn.exec_driver_sql("INSERT INTO mail_messages (account_id, uid, received, from_name, from_addr, subject, snippet, seen) "
+                             "VALUES (1,9,'2026-01-02','','','','',0)")
+        assert conn.exec_driver_sql("SELECT id FROM mail_messages").scalar() == 4  # not 1: ids continue after the old maximum

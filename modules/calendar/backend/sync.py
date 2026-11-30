@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from app import crypto
+from app import crypto, links
 from app.timeutil import utcnow
 
 from . import caldav
@@ -135,6 +135,7 @@ def sync_all(db: Session) -> list[dict]:
 
 
 def remove_source(db: Session, src: CalendarSource) -> None:
+    links.forget_many(db, "calendar", db.scalars(select(Event.id).where(Event.source_id == src.id)).all())  # bulk delete: no ORM event
     db.execute(delete(Event).where(Event.source_id == src.id))
     db.execute(delete(CalendarPendingDelete).where(CalendarPendingDelete.source_id == src.id))
     db.delete(src)

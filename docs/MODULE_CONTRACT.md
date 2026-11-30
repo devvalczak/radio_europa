@@ -30,6 +30,7 @@ Zły moduł nie przeszkadza w starcie core'a ani innych modułów.
 | `actions[]` | `name`, `description`, `confirm` (true = wymaga potwierdzenia przy wywołaniu), `readonly` (true = tylko czyta: asystent AI wykona ją bez pytania; domyślnie false = każde wywołanie przez asystenta czeka na kliknięcie „Wykonaj”), `assistant` (false = niedostępna dla asystenta, np. akcja, która sama woła AI) |
 | `tasks[]` | zadania w tle: `id`, `every` (sekundy, 60–86400); kod: `@module.periodic("id")` |
 | `events` | `emits`: nazwy zdarzeń modułu; `subscribes`: pełne nazwy `<modul>.<zdarzenie>` |
+| `items`, `accepts`, `capture`, `assistant`, `ai`, `brief`, `nav`, `widgets[].dashboard_order` | integracja z resztą aplikacji (wszystko opcjonalne): co moduł udostępnia i co przyjmuje — sekcja „Integracja z resztą aplikacji” niżej |
 
 Uprawnienia w modułach działających w procesie są **deklaracją** egzekwowaną przez SDK (`ctx.call`, `ctx.push`),
 a nie granicą bezpieczeństwa: kod modułu ma pełny dostęp do procesu. Moduły piszemy sami.
@@ -90,13 +91,14 @@ diagnostyka nie jest dostępna dla AI ani hubu. Każdy moduł z zewnętrzną us�
 `GET /api/hub/search?q=&limit=`, min. 2 znaki). Tylko baza (bez sieci), szybko, najwyżej `limit` pozycji, każda z `href`,
 który otwiera ten element: `#/<moduł>?id=<id>` (strona czyta go `useHashParam("id")` z `@jarvis/sdk` i woła
 `clearHashParams()`), albo `https://…` (otwierany w nowej karcie). Filtr przez `text_match(q, kol1, kol2…)` z `app.sdk`
-(każde słowo musi wystąpić w którejś kolumnie, `%`/`_` są dosłowne). Jak diagnostyka — **poza manifestem**: służy tylko
+(każde słowo musi wystąpić w którejś kolumnie, `%`/`_` są dosłowne). Hook wyszukiwania **nie wymaga** deklaracji (wyniki
+mogą być linkami zewnętrznymi, jak w newsach), ale moduł z typem elementu wpisuje `search` w `items[].capabilities`. Służy tylko
 zalogowanemu użytkownikowi, nie jest akcją hubu ani narzędziem AI. Błąd jednego modułu jest logowany i pomijany.
 
 ## Powiązania, tagi i oś czasu (`@module.resolve`, `@module.agenda`)
 
 Elementy różnych modułów łączy rdzeń (`app/links.py`, tabele `entity_links` i `entity_tags`), a moduły nie importują się nawzajem.
-Element ma adres **ref** `<moduł>:<id>` (np. `tasks:5`). Moduł, którego elementy mają się dać powiązywać i otagować, daje:
+Element ma adres **ref** `<moduł>:<id>` (np. `tasks:5`). Moduł, którego elementy mają się dać powiązywać i otagować, deklaruje `items` (patrz „Integracja z resztą aplikacji”) i daje:
 
 - `@module.resolve` → `fn(ctx, ids) -> {id: ListItem}`: tytuł, podtytuł, czas i `href` (`#/<moduł>?id=N`) elementów, które **jeszcze istnieją**
   (brak id = element usunięty, powiązanie znika z widoku). `ListItem.ref` jest opcjonalny; wyniki `@module.search` z `href` w postaci
@@ -104,8 +106,9 @@ Element ma adres **ref** `<moduł>:<id>` (np. `tasks:5`). Moduł, którego eleme
 - `@module.agenda` → `fn(ctx, start, end, tz) -> list[AgendaItem]` (UTC, `[start, end)`): elementy z datą dla wspólnej osi czasu
   (`GET /api/hub/agenda?from&to&tz`; nakładka zadań w kalendarzu). `AgendaItem.done_action` = akcja hubu, którą odhacza element.
   Tylko baza, ograniczona liczba elementów.
-- Przy usuwaniu elementu wołaj `links.forget(db, "<moduł>", id)` (usuwa powiązania i tagi). Moduły, które kasują wiersze same
-  (synchronizacja), nic nie robią: `scheduler.housekeeping` raz na dobę czyści osierocone powiązania (`links.purge_orphans`).
+- Usuwanie elementu: `module.item(Model)` wskazuje klasę ORM typu z `items`, a skasowanie obiektu tej klasy (trasa, akcja, synchronizacja:
+  każda droga przez sesję) samo usuwa powiązania i tagi. **Masowe** `delete(Model).where(...)` omija zdarzenie ORM: najpierw
+  `links.forget_many(db, "<moduł>", ids)`. Siatką bezpieczeństwa zostaje `scheduler.housekeeping` raz na dobę (`links.purge_orphans`).
 - Tagi: `links.set_tags/get_tags/tags_for/tag_filter`; w wyszukiwaniu `text_match(q, kolumny…, tags=("<moduł>", Model.id))`
   dopasowuje też tagi. Notatki oddają `tags: list[str]` z tej tabeli (kolumna `notes.tags` jest nieużywana).
 - HTTP (za logowaniem): `GET/POST /api/hub/links`, `DELETE /api/hub/links/{id}`, `GET/PUT /api/hub/tags`, `GET /api/hub/tags/{tag}/items`.
@@ -114,6 +117,80 @@ Element ma adres **ref** `<moduł>:<id>` (np. `tasks:5`). Moduł, którego eleme
 - **Asystent AI** ma je przez moduł `links` (akcje `list_tags`, `find_by_tag`, `list_links` tylko do odczytu; `link`, `set_tags` po kliknięciu
   „Wykonaj”). Moduły z zamkniętą bramką `assistant_access` (poczta bez zgody) są wycięte ze wszystkich odpowiedzi.
 - Frontend: `RelatedPanel`, `ItemTags`/`TagEditor`, `ItemPicker`, `CreateFrom` i `confirmDialog` z `@jarvis/ui` (jedno miejsce, jeden wygląd).
+
+## Integracja z resztą aplikacji (rejestr możliwości)
+
+Moduł **deklaruje w manifeście**, co udostępnia i co przyjmuje; rdzeń, UI i asystent czytają to z rejestru (`core/app/registry.py`,
+`GET /api/hub/registry`, w SDK `useRegistry()`, `itemType()`, `itemLabel()`), zamiast mieć listy modułów wpisane na sztywno.
+Loader sprawdza deklaracje z kodem tak jak akcje i widgety (niezgodność = moduł odrzucony). Wszystko jest opcjonalne i zgodne
+wstecz (kontrakt zostaje `1`); nowe pole musi być dopisane do `manifest.schema.json`.
+
+### Udostępnia: `items`
+
+```jsonc
+"items": [{
+  "type": "task", "label": "Zadanie",             // nazwa typu dla ludzi (panel „Powiązane”, wyszukiwanie)
+  "href": "#/tasks?id={id}",                      // deep link: musi otwierać stronę TEGO modułu z ?id=
+  "capabilities": ["search", "resolve", "agenda", "reminders"],   // 1:1 z hookami w kodzie
+  "open": "edit",                                 // co robi ?id= na stronie: edit (otwiera do edycji) | highlight
+  "actions": {"create": "add_task", "update": "update_task", "complete": "complete_task", "id_field": "id"},
+  "autofill": true                                // po dodaniu woła POST /api/m/<moduł>/{id}/autofill (zadania)
+}]
+```
+
+- Na razie **jeden typ elementu na moduł** (adres elementu to `<moduł>:<id>` bez typu). Moduł bez własnych elementów (pogoda, SSH)
+  nie ma `items`.
+- Kod: `module.item(Model)` (klasa ORM typu) i hooki z `capabilities`. Hook `resolve`/`agenda`/`reminders` bez deklaracji albo
+  deklaracja bez hooka = odrzucenie. `search` samo (np. linki zewnętrzne) deklaracji nie wymaga.
+- `actions.update/delete/complete` + `id_field`: akcje zmieniające istniejący element; asystent pokazuje przez nie nazwę elementu
+  na karcie zatwierdzenia (`GET /api/hub/resolve?ref=`), a loader sprawdza, że wejście akcji ma to pole.
+- Ścieżka usuwania i `links.forget`: patrz „Powiązania” wyżej.
+
+### Przyjmuje: `accepts` i `capture`
+
+```jsonc
+"accepts": [{ "id": "from_item", "from": ["item"], "title": "Zadanie", "quick": "new",
+              "map": {"title": "title"}, "order": 10 }]    // „Utwórz z…”: pola źródła (title, text, body) -> pola formularza quick
+"capture": { "kind": "task", "title": "Zadanie", "keywords": ["zadanie"], "action": "add_task", "saved": "Dodano zadanie",
+             "map": {"title": "title", "due": "due", "all_day": "all_day", "priority": "priority"}, "requires": [], "order": 10 }
+```
+
+- `accepts`: menu „Utwórz z…” na stronie dowolnego elementu (`CreateFrom`) wylicza wszystkie wpisy z rejestru, otwiera formularz `quick`
+  z wypełnionymi polami (limity długości z schematu akcji) i łączy oba elementy (`kind=from`). Wejście tylko przez zwykłą akcję hubu
+  (X-Jarvis, audyt, zgody), nigdy bokiem.
+- `capture` („Dodaj zdaniem”): parser polskich dat zostaje w rdzeniu (`core/app/capture.py`), a z manifestu pochodzą: rodzaj
+  (**zamknięty słownik parsera: `task`, `event`, `shopping`, `note`**), słowa wymuszające rodzaj, akcja i mapowanie pól sparsowanych
+  (`title`, `due`, `all_day`, `end`, `priority`, `duration_minutes`, `repeat`, `tz`, `quantity`) na wejście akcji. `requires: ["due"]` =
+  bez daty `problem: no_date`. Brak modułu dla rodzaju: zdanie spada na zadanie albo `problem: unavailable`, bez wyjątku.
+  Nowy rodzaj zdania wymaga najpierw obsługi w parserze.
+- Walidacja: akcja istnieje i **nie ma `confirm`**; pola z `map` istnieją w wejściu akcji; wymagane pola akcji są pokryte; `quick` istnieje,
+  a `map` wskazuje jego pola; rodzaj i słowa-klucze należą do jednego modułu.
+
+### Asystent, AI, pulpit, brief
+
+- `assistant`: `hint` (jak model ma używać narzędzi modułu; wchodzi do promptu tylko dla modułów, których asystent może użyć; **nazywa
+  prawdziwe narzędzia** `moduł__akcja`, test to sprawdza), `gated: true` ⇔ `@module.assistant_access` w kodzie (jedna decyzja:
+  `hub.assistant_hidden(db)`; zamknięty moduł jest wycięty z narzędzi, promptu i odpowiedzi `links`), `gate_notice` (co model ma
+  powiedzieć użytkownikowi o zamkniętej bramce).
+- `ai`: funkcje w Ustawienia → AI, które moduł dodaje (`key`, `label`, `description`, `private`, `needs_tools`, `order`); wymaga
+  `ai.complete`. W rdzeniu zostają `capture` i `test`.
+- `widgets[].dashboard_order`: kafelek wchodzi do układu domyślnego pulpitu (rosnąco). `nav: {tabbar_default, order}`: strona w domyślnym
+  pasku kart telefonu.
+- `brief`: sekcja porannego briefu (`section`, `title`, `action`, `input`, `order`, `default`). Brief woła akcję bez pytania, więc loader
+  wymaga `readonly` i braku `confirm` oraz waliduje `input` modelem akcji. **Napisanie** sekcji (zamiana wyniku na linie) zostaje w module `brief`,
+  po id sekcji.
+- Własne komponenty zostają wyjątkiem: ekran „Dziś” i kafelek „Dzisiaj” wołają akcje po nazwach.
+
+### Bezpieczeństwo
+
+Rejestr nie daje drogi omijającej zgody: „Utwórz z…”, `capture` i brief używają zwykłych akcji hubu (audyt, `confirm`, `readonly`),
+sekrety nadal tylko trasami HTTP, a moduł bez akcji (SSH) nie ma żadnej powierzchni hubu (test `test_ssh_has_no_hub_surface`).
+Brief nie używa AI, więc czyta pocztę bez zgody `allow_ai`; zgoda dotyczy ścieżek do AI (asystent, `links`, streszczenia).
+
+### Zdarzenia
+
+`events.emits` ma być prawdą dla każdej drogi: trasa HTTP, przycisk w powiadomieniu i akcja emitują to samo (wspólny emiter `Ctx` modułu).
+Dziś emitują `tasks.task_created`, `tasks.task_done`, `calendar.event_created`; subskrybentów w kodzie nie ma (`@module.on`).
 
 ## WebSockety (`Module.ws_router`)
 

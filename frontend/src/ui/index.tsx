@@ -263,6 +263,6 @@ export const Terminal = (props: import("./terminal/TerminalView").TerminalProps)
   </Suspense>
 );
 
-export { ConfirmHost, confirmDialog, CreateFrom, ItemPicker, ItemTags, MODULE_LABEL, RelatedPanel, TagEditor } from "./related";
+export { ConfirmHost, confirmDialog, CreateFrom, ItemPicker, ItemTags, RelatedPanel, TagEditor } from "./related";
 export type { PickedItem } from "./related";
 export { autofillTask } from "./autofill";

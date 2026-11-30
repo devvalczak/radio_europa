@@ -634,7 +634,7 @@ button.term-key:focus-visible { outline: 2px solid var(--focus); outline-offset:
 
 .alarm-time { font-size: 22px; }
 .alarm-row { padding: 6px 0; border-radius: var(--field-radius); }
-.alarm-row.marked { background: var(--accent-soft); box-shadow: var(--glow); }
+.alarm-row.marked, .list li.marked { background: var(--accent-soft); box-shadow: var(--glow); border-radius: var(--field-radius); }
 
 .ui-menu-wide { white-space: nowrap; }
 

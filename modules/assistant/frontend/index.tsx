@@ -1,4 +1,4 @@
-import { api as hubApi, ApiError, clearHashParams, createT, moduleApi, ModuleDef, notifyChanged, useHashParam } from "@jarvis/sdk";
+import { api as hubApi, ApiError, clearHashParams, createT, itemType, moduleApi, ModuleDef, notifyChanged, useHashParam, useRegistry } from "@jarvis/sdk";
 import { Button, Card, ErrorText, Muted, PageTitle, Row, confirmDialog, toast } from "@jarvis/ui";
 import { KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 import pl from "../locales/pl.json";
@@ -22,7 +22,7 @@ interface Msg {
 interface State {
   ai: { configured: boolean; provider: string | null; model: string | null };
   modules: string[];
-  mail: boolean;
+  gated: { id: string; name: string }[];
   messages: Msg[];
 }
 
@@ -55,22 +55,31 @@ const fieldLabel = (k: string) => {
   return label === `field.${k}` ? k : label;
 };
 
+/** An action that changes an existing item (the manifest `items.actions`: update, delete, complete) and which input field
+    holds the item's id; undefined for every other action. */
+function existingItem(action: string | null): { module: string; idField: string } | undefined {
+  const [module, name] = (action ?? "").split(".");
+  const it = module ? itemType(module) : undefined;
+  if (!it || !name) return undefined;
+  const changes = Object.entries(it.actions).some(([role, action]) => role !== "create" && role !== "id_field" && action === name);
+  return changes ? { module, idField: it.actions.id_field ?? "id" } : undefined;
+}
+
 // what an existing item is called, so "Numer: 5" becomes the title the user knows (update/complete/delete cards)
-const ITEM_ROUTE: Record<string, string> = {
-  "tasks.update_task": "/m/tasks", "tasks.complete_task": "/m/tasks", "calendar.update_event": "/m/calendar", "calendar.delete_event": "/m/calendar",
-};
-function useItemTitle(action: string | null, id: unknown): string {
+function useItemTitle(action: string | null, input: Record<string, unknown>): { title: string; idField?: string } {
+  useRegistry(); // item types come from the manifests
+  const target = existingItem(action);
+  const id = target ? input[target.idField] : undefined;
   const [title, setTitle] = useState("");
   useEffect(() => {
-    const route = action ? ITEM_ROUTE[action] : undefined;
-    if (!route || typeof id !== "number") return;
-    hubApi<{ title: string }>(`${route}/${id}`).then((x) => setTitle(x.title)).catch(() => undefined);
-  }, [action, id]);
-  return title;
+    if (!target || typeof id !== "number") return;
+    hubApi<{ title: string }>("/hub/resolve", { query: { ref: `${target.module}:${id}` } }).then((x) => setTitle(x.title)).catch(() => undefined);
+  }, [target?.module, id]); // eslint-disable-line react-hooks/exhaustive-deps
+  return { title, idField: target?.idField };
 }
 
 function CallLine({ c, busy, decide }: { c: Call; busy: boolean; decide: (id: string, ok: boolean) => void }) {
-  const itemTitle = useItemTitle(c.action, (c.input ?? {}).id); // a hook: before any early return
+  const { title: itemTitle, idField } = useItemTitle(c.action, c.input ?? {}); // a hook: before any early return
   const what = `${c.module ?? "?"}: ${short(c.description)}`;
   if (c.state !== "pending") {
     const mark = { done: "✓", auto: "✓", rejected: "✕", failed: "!" }[c.state];
@@ -79,7 +88,7 @@ function CallLine({ c, busy, decide }: { c: Call; busy: boolean; decide: (id: st
   }
   const input = c.input ?? {};
   const allDay = input.all_day === true;
-  const entries = Object.entries(input).filter(([k, v]) => !HIDDEN.has(k) && !(k === "id" && itemTitle) && !(k === "all_day" && v === false) && v !== null && v !== "");
+  const entries = Object.entries(input).filter(([k, v]) => !HIDDEN.has(k) && !(k === idField && itemTitle) && !(k === "all_day" && v === false) && v !== null && v !== "");
   return (
     <div className="chat-confirm" role="group" aria-label={t("confirmTitle")}>
       <b>{t("confirmTitle")}</b>
@@ -195,7 +204,9 @@ function ChatPanel({ compact = false, ask }: { compact?: boolean; ask?: string |
         {state.messages.length === 0 && (
           <div className="chat-empty">
             <p className="muted">{t("intro", { modules: state.modules.join(", ") })}</p>
-            {!state.mail && <small className="muted block">{t("noMail")}</small>}
+            {state.gated.map((g) => (
+              <small key={g.id} className="muted block">{t("gated", { name: g.name })}</small>
+            ))}
             <div className="chat-suggest">
               {SUGGESTIONS.map((k) => (
                 <button key={k} className="bare chat-chip" onClick={() => send(t(k))}>{t(k)}</button>

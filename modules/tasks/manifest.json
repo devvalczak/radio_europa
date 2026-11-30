@@ -2,10 +2,11 @@
   "contract": 1,
   "id": "tasks",
   "name": "Zadania",
-  "version": "0.1.0",
+  "version": "0.8.0",
   "description": "Zadania z terminami, ważnością i przypomnieniem push.",
   "permissions": [
-    "push.send"
+    "push.send",
+    "ai.complete"
   ],
   "widgets": [
     {
@@ -63,6 +64,60 @@
       "description": "Oznacza zadanie o podanym id jako zrobione (id z list_tasks)."
     }
   ],
+  "items": [
+    {
+      "type": "task",
+      "label": "Zadanie",
+      "href": "#/tasks?id={id}",
+      "capabilities": [
+        "search",
+        "resolve",
+        "agenda",
+        "reminders"
+      ],
+      "open": "edit",
+      "actions": {
+        "create": "add_task",
+        "update": "update_task",
+        "complete": "complete_task",
+        "id_field": "id"
+      },
+      "autofill": true
+    }
+  ],
+  "capture": {
+    "kind": "task",
+    "title": "Zadanie",
+    "keywords": [
+      "zadanie"
+    ],
+    "action": "add_task",
+    "map": {
+      "title": "title",
+      "due": "due",
+      "all_day": "all_day",
+      "priority": "priority",
+      "duration_minutes": "duration_minutes",
+      "repeat": "repeat",
+      "tz": "tz"
+    },
+    "saved": "Dodano zadanie",
+    "order": 10
+  },
+  "accepts": [
+    {
+      "id": "from_item",
+      "from": [
+        "item"
+      ],
+      "title": "Zadanie",
+      "quick": "new",
+      "map": {
+        "title": "title"
+      },
+      "order": 10
+    }
+  ],
   "events": {
     "emits": [
       "task_created",
@@ -91,5 +146,32 @@
       ],
       "success": "Dodano zadanie"
     }
-  ]
+  ],
+  "assistant": {
+    "hint": "Zadanie (tasks__add_task) to coś do zrobienia, z terminem lub bez albo powtarzane (powtarzanie tylko przez pole repeat). Zadanie ma priorytet (high/normal/low) i szacowany czas w minutach; ustawiaj je, gdy wynikają z polecenia lub są oczywiste, a istniejącym zadaniom zmieniasz je przez tasks__update_task (id z tasks__list_tasks). Planowanie dnia: gdy użytkownik prosi o plan, najpierw odczytaj tasks__list_tasks i calendar__list_events, potem zaproponuj krótką kolejność z godzinami: wydarzeń nie ruszaj, zadania układaj w wolnych oknach według priorytetu, terminu i czasu trwania, nie planuj nic w przeszłości i zostaw zapas. Zmiany terminów zapisuj wywołaniami tasks__update_task (po jednym na zadanie, wszystkie naraz) — użytkownik zatwierdzi je jednym kliknięciem; bez wywołań nie twierdź, że coś zmieniłeś."
+  },
+  "ai": [
+    {
+      "key": "autofill",
+      "label": "Uzupełnianie zadań",
+      "description": "Podpowiada priorytet i czas trwania nowego zadania. Krótkie zadanie, wystarczy szybki model.",
+      "order": 30
+    }
+  ],
+  "nav": {
+    "tabbar_default": true,
+    "order": 10
+  },
+  "brief": {
+    "section": "tasks",
+    "title": "Zadania",
+    "action": "list_tasks",
+    "input": {
+      "scope": "soon",
+      "days": 2,
+      "limit": 50
+    },
+    "order": 30,
+    "default": true
+  }
 }

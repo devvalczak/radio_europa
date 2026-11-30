@@ -2,7 +2,7 @@
   "contract": 1,
   "id": "mail",
   "name": "Poczta",
-  "version": "0.1.0",
+  "version": "0.6.0",
   "description": "Podgląd skrzynek e-mail przez IMAP (tylko odczyt), licznik nieprzeczytanych, powiadomienia push i streszczenia AI.",
   "permissions": [
     "push.send",
@@ -18,7 +18,8 @@
       ],
       "default": "1x1",
       "refresh": 120,
-      "description": "Liczba nieprzeczytanych wiadomości we wszystkich skrzynkach."
+      "description": "Liczba nieprzeczytanych wiadomości we wszystkich skrzynkach.",
+      "dashboard_order": 30
     },
     {
       "id": "inbox",
@@ -55,7 +56,7 @@
     },
     {
       "name": "get_message",
-      "description": "Pobiera pełną treść jednej wiadomości jako zwykły tekst (po id skrzynki i uid z listy). Nie oznacza wiadomości jako przeczytanej.",
+      "description": "Pobiera pełną treść jednej wiadomości jako zwykły tekst — po id wiadomości z listy (albo po id skrzynki i uid). Nie oznacza wiadomości jako przeczytanej.",
       "readonly": true
     },
     {
@@ -65,10 +66,45 @@
       "assistant": false
     }
   ],
+  "items": [
+    {
+      "type": "message",
+      "label": "Poczta",
+      "href": "#/mail?id={id}",
+      "capabilities": [
+        "search",
+        "resolve"
+      ],
+      "open": "edit"
+    }
+  ],
+  "assistant": {
+    "gated": true,
+    "gate_notice": "Poczta jest dla Ciebie niedostępna (użytkownik nie włączył zgody na AI w module Poczta) — jeśli pyta o maile, powiedz mu, gdzie to włączyć."
+  },
   "tasks": [
     {
       "id": "sync",
       "every": 300
     }
-  ]
+  ],
+  "ai": [
+    {
+      "key": "mail",
+      "label": "Streszczenia poczty",
+      "description": "Streszcza nieprzeczytane wiadomości. To dane prywatne: najlepiej lokalny model.",
+      "private": true,
+      "order": 50
+    }
+  ],
+  "brief": {
+    "section": "mail",
+    "title": "Poczta",
+    "action": "list_unread",
+    "input": {
+      "limit": 50
+    },
+    "order": 40,
+    "default": true
+  }
 }

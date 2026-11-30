@@ -13,8 +13,9 @@ from pydantic import AwareDatetime, BaseModel, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import crypto, links
+from app import crypto
 from app.db import get_db
+from app.hub import hub
 from app.sdk import ActionError, AgendaItem, ButtonSpec, ButtonsBlock, Check, Ctx, ListBlock, ListItem, Module, Reminder, TextBlock, WidgetOpts, text_match
 from app.timeutil import iso_z, to_utc_naive, utcnow
 
@@ -24,6 +25,7 @@ from .models import CalendarFeed, CalendarPendingDelete, CalendarSource, Event
 router = APIRouter()
 public_router = APIRouter()
 module = Module(router=router, public_router=public_router)
+module.item(Event)
 log = logging.getLogger("jarvis.calendar")
 
 MAX_REMIND_MINUTES = 7 * 24 * 60
@@ -333,7 +335,7 @@ def _create(ctx_db: Session, body: EventIn, emit=None) -> dict:
 
 @router.post("", status_code=201)
 def create_event(body: EventIn, db: Session = Depends(get_db)):
-    return _create(db, body)
+    return _create(db, body, emit=Ctx(db, "calendar", hub).emit)  # the same event_created as the action
 
 
 @router.get("/{event_id}")
@@ -355,9 +357,7 @@ def _delete(db: Session, event: Event) -> None:
     """Shared by the page and the assistant: a synced event is also deleted on the server by the next sync."""
     if event.source_id is not None and event.remote_href:  # already on the server: delete it there on the next sync
         db.add(CalendarPendingDelete(source_id=event.source_id, href=event.remote_href, etag=event.etag))
-    event_id = event.id
     db.delete(event)
-    links.forget(db, "calendar", event_id)
     db.commit()
 
 
@@ -384,7 +384,7 @@ def collect_reminders(db: Session, now: datetime) -> list[Reminder]:
     for event in candidates:
         if event.start - timedelta(minutes=event.remind_minutes) <= now:
             event.reminded = True
-            due.append(Reminder(title=event.title, body=event.description[:140], url="/#/calendar"))
+            due.append(Reminder(title=event.title, body=event.description[:140], url=f"/#/calendar?id={event.id}"))
     db.commit()
     return due
 

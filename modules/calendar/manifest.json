@@ -2,7 +2,7 @@
   "contract": 1,
   "id": "calendar",
   "name": "Kalendarz",
-  "version": "0.4.0",
+  "version": "0.9.0",
   "description": "Wydarzenia i przypomnienia z powiadomieniami push; synchronizacja z CalDAV (iCloud, Nextcloud, Fastmail…) i import iCal (np. Google).",
   "permissions": [
     "push.send"
@@ -65,6 +65,59 @@
       "readonly": true
     }
   ],
+  "items": [
+    {
+      "type": "event",
+      "label": "Wydarzenie",
+      "href": "#/calendar?id={id}",
+      "capabilities": [
+        "search",
+        "resolve",
+        "agenda",
+        "reminders"
+      ],
+      "open": "edit",
+      "actions": {
+        "create": "create_event",
+        "update": "update_event",
+        "delete": "delete_event",
+        "id_field": "id"
+      }
+    }
+  ],
+  "capture": {
+    "kind": "event",
+    "title": "Wydarzenie",
+    "keywords": [
+      "wydarzenie"
+    ],
+    "action": "create_event",
+    "map": {
+      "title": "title",
+      "due": "start",
+      "all_day": "all_day",
+      "end": "end"
+    },
+    "requires": [
+      "due"
+    ],
+    "saved": "Dodano wydarzenie",
+    "order": 20
+  },
+  "accepts": [
+    {
+      "id": "from_item",
+      "from": [
+        "item"
+      ],
+      "title": "Wydarzenie",
+      "quick": "new",
+      "map": {
+        "title": "title"
+      },
+      "order": 20
+    }
+  ],
   "events": {
     "emits": [
       "event_created"
@@ -101,5 +154,22 @@
       "id": "sync",
       "every": 900
     }
-  ]
+  ],
+  "assistant": {
+    "hint": "Wydarzenie w kalendarzu (calendar__create_event) to spotkanie lub rzecz o konkretnej dacie i godzinie; kalendarz nie ma powtarzania. Usuwanie wydarzeń (calendar__delete_event) tylko na wyraźną prośbę."
+  },
+  "nav": {
+    "tabbar_default": true,
+    "order": 20
+  },
+  "brief": {
+    "section": "calendar",
+    "title": "Kalendarz",
+    "action": "list_events",
+    "input": {
+      "days": 2
+    },
+    "order": 20,
+    "default": true
+  }
 }

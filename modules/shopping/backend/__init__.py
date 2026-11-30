@@ -5,7 +5,6 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import links
 from app.auth import require_user
 from app.db import get_db
 from app.models import User
@@ -19,6 +18,7 @@ MAX_ITEMS = 200
 
 router = APIRouter()  # mounted at /api/m/shopping; every route already requires login
 module = Module(router=router)
+module.item(ShoppingItem)
 
 
 class ItemIn(BaseModel):
@@ -174,7 +174,6 @@ def update_item(item_id: int, body: ItemPatch, db: Session = Depends(get_db)):
 @router.delete("/{item_id}", status_code=204)
 def delete_item(item_id: int, db: Session = Depends(get_db)):
     db.delete(_http(lambda: _get(db, item_id)))
-    links.forget(db, "shopping", item_id)
     db.commit()
 
 
