@@ -4,7 +4,7 @@ Stan na koniec ostatniej sesji. Czytaj razem z `CLAUDE.md` (zasady, komendy, pu�
 
 ## 1. Gdzie jesteśmy
 
-- `main` = `claude/personal-dashboard-app-nted7h` (scalone na prośbę użytkownika po zielonych testach, buildzie i E2E; skrót w `git log`).
+- `main` = `claude/personal-dashboard-app-nted7h` (scalone na prośbę użytkownika 2026-11-30 po zielonych testach i buildzie; skrót w `git log`).
   Do `main` tylko na prośbę użytkownika.
 - **Użytkownik NIE uruchomił jeszcze aplikacji** (wcześniejsza wersja tego pliku twierdziła inaczej — to był błąd). Nie ma więc
   wyniku Diagnostyki ani opinii z używania; nie wymyślaj ich i nie naprawiaj „na zapas”. Diagnostyki nie ruszamy, dopóki
@@ -12,11 +12,12 @@ Stan na koniec ostatniej sesji. Czytaj razem z `CLAUDE.md` (zasady, komendy, pu�
 - **Środowisko pracy użytkownika:** macOS + VS Code, **bez Pythona/Node na hoście** — rozwój w kontenerze (`dev/Dockerfile`,
   `docker-compose.dev.yml`, `.devcontainer/`, `make dev` albo „Reopen in Container” + `make dev-local`). Produkcja: Linux + Docker.
   Instrukcje: `docs/URUCHOMIENIE.md` (punkty 1–10 produkcja, 11 dev).
-- Backend: 376 testów (`make test`), frontend: `cd frontend && npm run build`, E2E `frontend/scripts/e2e-smoke.mjs`. Ostatnia migracja: `0013_tasks_repeat_snooze`.
-- **Wygoda codziennego użycia (ostatnia sesja, wszystko na `main`):**
+- Backend: 446 testów (`make test`), frontend: `cd frontend && npm run build`, E2E `frontend/scripts/e2e-smoke.mjs` (konto → pulpit → kopia → Diagnostyka →
+  powiązanie zadania z notatką → zadanie w kalendarzu). Ostatnia migracja: `0016_ai_profiles` (0014 linki i tagi, 0015 priorytet i czas zadań, 0016 połączenia AI).
+- **Wygoda codziennego użycia (wcześniejsza sesja):**
   - **Ekran „Dziś”** (`frontend/src/Today.tsx`, `#/today`): zadania (dziś + po terminie, odhaczanie z „Cofnij”), wydarzenia, pogoda, poczta,
-    zakupy; sekcje ładują się niezależnie przez akcje tylko-do-odczytu hubu. Na telefonie domyślny ekran startowy
-    (`frontend/src/homeRoute.ts`, `localStorage` `jarvis.homeRoute`, przełącznik w Ustawieniach).
+    zakupy; sekcje ładują się niezależnie przez akcje tylko-do-odczytu hubu. **Teraz ekranem startowym jest Pulpit** (kafelek „Dzisiaj”),
+    a „Dziś” to opcja w Ustawieniach (`frontend/src/homeRoute.ts`, `localStorage` `jarvis.homeRoute`).
   - **Dodaj zdaniem** (`#/capture`, `frontend/src/Capture.tsx`): parser PL bez AI `core/app/capture.py` (testy tabelaryczne), podgląd i zmiana
     rodzaju, zapis zwykłymi akcjami hubu; `POST /api/hub/capture/parse`. AI jako zapasowy parser tylko na kliknięcie „Zrozum z AI”
     (`core/app/capture_ai.py`, `POST /api/hub/capture/ai`, limit 20/min, model bez narzędzi, JSON walidowany). Ctrl+K: „Dodaj zdaniem: …”.
@@ -31,11 +32,11 @@ Stan na koniec ostatniej sesji. Czytaj razem z `CLAUDE.md` (zasady, komendy, pu�
 - **Logi aplikacji** (`core/app/logs.py`): tekst na stdout + JSON z rotacją w `JARVIS_LOG_DIR/jarvis.jsonl`, filtr maskujący sekrety,
   middleware z logiem żądań (ścieżka bez query stringa). Historia logowań w tabeli `login_events` (`core/app/auth.py: record_login`),
   limiter prób liczony po `client_ip` (Cf-Connecting-Ip → X-Forwarded-For → adres połączenia). API tylko do odczytu:
-  `/api/system/logs|logins|ai`, `/api/hub/audit` (stronicowanie `before_id`, filtry `action`/`ok`, wejście zredagowane).
+  `/api/system/logs|logins`, `/api/hub/audit` (stronicowanie `before_id`, filtry `action`/`ok`, wejście zredagowane).
   Zakładka **Dziennik** (`frontend/src/System.tsx`): Logi / Audyt / Logowania. Retencja audytu i logowań: `scheduler.purge_old`,
   raz na dobę, `JARVIS_RETENTION_DAYS=90`.
 - **AI** (`core/app/ai.py`): dostawcy `anthropic`, `gemini` (natywny `generateContent`, klucz w nagłówku `x-goog-api-key`), `openai`
-  (zgodne z OpenAI, w tym Ollama). `AIError.code`: `not_configured | rate_limited | auth | blocked | truncated | failed`,
+  (zgodne z OpenAI, w tym Ollama). `AIError.code`: `not_configured | no_local | budget | rate_limited | auth | blocked | truncated | failed`,
   `user_message()` po polsku; moduły zamieniają `rate_limited` na HTTP 429 `ai_rate_limited`. Modele Gemini „myślące” liczą
   rozumowanie do `maxOutputTokens`, więc dodajemy zapas `GEMINI_THINKING_HEADROOM` (nie wysyłamy `thinkingConfig`, bo nie każdy model go przyjmuje).
 - **Motywy i UI:** 9 motywów (`frontend/public/themes`), rozszerzone tokeny (warn, focus, fontMono, space, borderWidth, shadow,
@@ -81,7 +82,13 @@ Użytkownik nie miał jeszcze klucza z Google AI Studio. Kiedy go zdobędzie:
    wystarcza, format błędu 429 (`RetryInfo.retryDelay`). Popraw `core/app/ai.py`/testy, jeśli rzeczywistość się różni.
 4. Opcjonalnie to samo dla ścieżki zgodnej z OpenAI (`/v1beta/openai`), żeby README mówiło prawdę.
 
-## 4. Ostatnia sesja: spójność i integracja modułów (zrobione)
+## 4. Ostatnie sesje: UX, integracja modułów, AI (zrobione)
+
+**Decyzje użytkownika, które obowiązują dalej:** poprawiamy to, co już jest, **bez nowych modułów i ekranów**, gdy da się inaczej (pytaj, zanim dodasz nowy);
+Pulpit (kafelki) jest ekranem startowym; pasek kart na telefonie wybiera użytkownik; AI proponuje, a plan dnia i zmiany zatwierdza użytkownik
+(„Wykonaj”, jedno „Wykonaj wszystkie”), drobiazgi (priorytet i czas nowego zadania) AI uzupełnia sam z „Cofnij”; priorytet ma 3 poziomy; tagi wspólne;
+klucze AI w Ustawieniach, szyfrowane, zmiana po świeżym 2FA/haśle; puste moduły (Asystent bez AI, Poczta bez skrzynki) zostają bez zmian.
+Użytkownik głównie: dodaje zadania, uzupełnia kalendarz i chce, żeby AI to uzupełniało, nadawało priorytety i planowało dni.
 
 Po analizie kodu i przejściu przez uruchomioną aplikację (desktop + telefon) użytkownik zatwierdził plan; wdrożone:
 
@@ -104,6 +111,9 @@ Po analizie kodu i przejściu przez uruchomioną aplikację (desktop + telefon) 
   (assistant, capture, autofill, news, mail, test), zapasowe przy limicie/awarii (nie przy złym kluczu), „tylko lokalnie” (domyślnie wyłączone także dla poczty, bo
   zgoda `allow_ai` już obowiązuje; ustawienia zalecają włączenie), dzienny limit wywołań i licznik, test połączenia i narzędzi, lista modeli od dostawcy, zmiana klucza/adresu po
   świeżym 2FA/haśle (`system_api.require_second_factor`). Sprawdzone na atrapie zgodnej z OpenAI (UI + backend), **nie** na prawdziwym dostawcy.
+- **Jak sprawdzić AI na Macu:** `make encryption-key` (jeśli `.env` go nie ma), `make dev`, Ustawienia → AI → „Dodaj połączenie” (np. Gemini z kluczem z AI Studio), „Pobierz listę
+  modeli”, „Sprawdź połączenie” i „Sprawdź narzędzia”; potem czat asystenta, „Zaplanuj dzień” w kafelku „Dzisiaj”, dodanie zadania (uzupełnianie priorytetu i czasu). Wyniki
+  wklej w kolejnej sesji; prompty planu dnia i uzupełniania są założeniami, nie sprawdzonymi u żywego modelu.
 - **Nie zrobione / na później:** „Dzisiaj” w briefie nadal składa się z `BUILDERS` (nie z agendy); `#/today` został jako osobny ekran; „Utwórz z…”
   w newsach (artykuły nie mają `resolve`); kalendarz nie tworzy wydarzeń cyklicznych; nie sprawdzone na prawdziwym telefonie ani w E2E. Link do maila
   znika, gdy cache poczty usunie wiadomość (best effort).
@@ -128,9 +138,10 @@ do wybrania przez użytkownika), baner 2FA (użytkownik musi włączyć sam), CI
 
 ## 5. Zrobione (przegląd)
 
-Rdzeń i moduły: patrz sekcja 1 i `CLAUDE.md` („Stan i plan”). Ostatnie sesje: zadania z terminami, poranny brief (push), wyszukiwanie
-Ctrl+K, kalendarze zewnętrzne (CalDAV, iCal/Google), kopie zapasowe, a ostatnio ekran „Dziś”, „Dodaj zdaniem” (+ AI na kliknięcie),
-powiadomienia z przyciskami, zadania cykliczne i dodawanie z rozmowy w asystencie. Decyzje przyjęte bez dopytywania, do potwierdzenia:
+Rdzeń i moduły: patrz sekcja 1 i `CLAUDE.md` („Stan i plan”). Wcześniejsze sesje: zadania z terminami, poranny brief (push), wyszukiwanie
+Ctrl+K, kalendarze zewnętrzne (CalDAV, iCal/Google), kopie zapasowe, ekran „Dziś”, „Dodaj zdaniem” (+ AI na kliknięcie),
+powiadomienia z przyciskami, zadania cykliczne i dodawanie z rozmowy w asystencie. Ostatnio (sekcja 4): UX Pulpitu i telefonu, powiązania i tagi,
+priorytety i czas zadań, AI w istniejących miejscach, Ustawienia → AI. Decyzje przyjęte bez dopytywania, do potwierdzenia:
 brief domyślnie 07:00 codziennie (sekcje pogoda/kalendarz/zadania/poczta/zakupy, newsy wyłączone, bez AI, w push poczta tylko jako
 liczba); konflikt CalDAV = wygrywa serwer; Google tylko przez tajny adres iCal (zapis wymagałby własnej aplikacji OAuth).
 Laptop docelowy: Linux, ≤ 8 GB RAM, bez GPU.
@@ -143,7 +154,7 @@ Najpierw git pull, make test (albo make dev-local-init) i cd frontend && npm run
 [Jeśli już uruchomiłem aplikację: napisz gdzie (Mac dev / Linux make up) i wklej moje uwagi z używania. Diagnostyki nie
 poprawiamy, dopóki sam nie wkleję jej wyniku.]
 Cel sesji: [wpisz]. Kandydaci z sekcji 4 „Nie zrobione”: poranny brief i „Dziś” z jednej agendy, „Utwórz z…” w newsach, wydarzenia
-cykliczne, weryfikacja na żywo. Zacznij od analizy, zaproponuj plan, PYTAJ MNIE o zdanie i implementuj dopiero po akceptacji.
+cykliczne, weryfikacja na żywo (w tym AI u prawdziwego dostawcy — wkleję wyniki z Ustawienia → AI). Nie dodawaj nowych modułów ani ekranów bez pytania. Zacznij od analizy, zaproponuj plan, PYTAJ MNIE o zdanie i implementuj dopiero po akceptacji.
 Pracuję na macOS w VS Code bez Pythona/Node na hoście (dev w Dockerze) — komendy dla mnie podawaj w tej formie (make dev,
 make dev-test, make dev-build). Każdy ekran sprawdź we wszystkich motywach i na telefonie. Poprawki wypychaj na swoją gałąź;
 do main tylko gdy poproszę.

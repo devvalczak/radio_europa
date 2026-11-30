@@ -70,7 +70,10 @@ osobno od kopii bazy). Powiadomienia push o nowych wiadomościach można ogranic
 
 **AI (opcjonalne):** bez konfiguracji wszystko działa, tylko bez streszczeń. Ustaw w `.env` `JARVIS_AI_PROVIDER`
 (`anthropic`, `gemini` albo `openai` = dowolne API zgodne z OpenAI, w tym lokalna Ollama), `JARVIS_AI_MODEL` i klucz/URL — przykłady w `.env.example`.
-Stan AI widać w Ustawieniach (dostawca, model, host — nigdy klucz).
+Połączenia z AI dodajesz też w aplikacji: **Ustawienia → AI** (dostawca, model, klucz zapisany zaszyfrowany — wymaga `make encryption-key`; zmiana klucza
+lub adresu po kodzie 2FA albo haśle). Można wybrać jeden model dla całej aplikacji albo osobny dla funkcji (asystent, „Dodaj zdaniem”, uzupełnianie zadań,
+newsy, poczta), zapasowy model przy limicie, „tylko lokalnie” dla poczty i dzienny limit wywołań; przyciski „Sprawdź połączenie”/„Sprawdź narzędzia” i
+„Pobierz listę modeli”. Konfiguracja z `.env` zostaje jako połączenie „z pliku .env”.
 
 **Gemini (darmowy plan):** klucz utwórz w Google AI Studio (aistudio.google.com → „Get API key”), wpisz do `.env` jako
 `JARVIS_AI_API_KEY`, ustaw `JARVIS_AI_PROVIDER=gemini` i `JARVIS_AI_MODEL` na model z listy dostępnych w AI Studio, potem `make up`.

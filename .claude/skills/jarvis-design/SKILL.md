@@ -74,6 +74,10 @@ Moduły składają strony z `@jarvis/ui` i nigdy nie importują `@radix-ui/*` be
   `@tiptap/*` w modułach. Bez podkreśleń, kolorów i wyrównania — świadomie, bo Markdown ich nie zapisze;
 - `ErrorBoundary` — osłona: błąd jednego fragmentu (strona modułu, kafelek, formularz) nie wygasza całej aplikacji
   i sam trafia do logów serwera (`jarvis.frontend`); własne zgłoszenia: `reportError` z `@jarvis/sdk`;
+- `confirmDialog("Pytanie?")` — potwierdzenie w motywie (obietnica `true/false`) **zamiast `window.confirm`**; przy usuwaniu wolisz toast z „Cofnij”;
+- `ItemPicker` (wybór elementu dowolnego modułu przez wyszukiwanie), `RelatedPanel` (powiązania i backlinki elementu), `TagEditor` (tagi, sterowane) i `ItemTags` (tagi zapisanego
+  elementu, zapis od razu), `CreateFrom` (menu „Utwórz z…” z formularzem szybkiej akcji i powiązaniem), `autofillTask` (AI uzupełnia priorytet i czas zadania, z „Cofnij”);
+  `Menu` z `wide` to przycisk tekstowy zamiast ikony ⋯;
 - `Skeleton` — szkielet ładowania zamiast „Ładowanie…”, `Kbd` — skrót klawiszowy, `Eyebrow` — mała etykieta grupy.
 Brakuje komponentu? Dodaj go do `frontend/src/ui/index.tsx` (na Radix, jeśli to interakcja: menu, popover, select, toast),
 style `.ui-*` w `styles.css` wyłącznie na tokenach, i użyj w module. Nowy pakiet Radix: `npm install --save-exact`
@@ -85,7 +89,10 @@ w `frontend/` (wersja wydana ≥ 2 tygodnie temu); nie potrzebuje aliasu, bo imp
   (`@media (max-width: 720px)`). Na telefonie menu jest na dole — zostaw miejsce (`.shell` ma `padding-bottom`).
 - Każdy przycisk ma czytelną etykietę (ikona → `aria-label`), pola mają `Field`/`label`, kolejność tabulacji logiczna,
   fokus widoczny (globalny `:focus-visible`, nie wyłączaj `outline`). Animacje szanują `prefers-reduced-motion`.
-- Teksty w `locales/pl.json`, czas formatowany w przeglądarce (`toLocaleString`).
+- Teksty w `locales/pl.json`, czas formatowany w przeglądarce — wspólne `formatWhen`, `hhmm`, `dayKey` z `@jarvis/sdk`, nie własne kopie.
+- Nawigacja: ekranem startowym jest Pulpit; dolny pasek na telefonie to wybór użytkownika (`frontend/src/tabbar.ts`, Ustawienia), więc nie zakładaj, że moduł tam jest;
+  górny pasek na telefonie ma „+” (Dodaj zdaniem) i wyszukiwanie. Toasty na telefonie są u góry (nie zasłaniają okien).
+- Zmiana UX = **oglądaj uruchomioną aplikację** (zrzuty desktop i telefon, przejście czynności z liczeniem kroków), nie tylko czytaj kod.
 
 ## 4. Nowy motyw
 

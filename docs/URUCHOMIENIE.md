@@ -121,7 +121,7 @@ mkdir -p emma-pages && docker compose run --rm -v "$PWD/scripts:/srv/scripts:ro"
 ```
 Dalej: IMAP/Gmail, push na telefonie, konsola SSH do własnego laptopa
 (`sudo apt install openssh-server`, adres `host.docker.internal`), tunel Cloudflare, CalDAV (iCloud/Nextcloud/Fastmail),
-tajny adres iCal Google, Gemini (`JARVIS_AI_PROVIDER=gemini` w `.env`).
+tajny adres iCal Google, Gemini (połączenie w Ustawieniach → AI albo `JARVIS_AI_PROVIDER=gemini` w `.env`).
 
 ## 10. Gdy coś nie działa
 

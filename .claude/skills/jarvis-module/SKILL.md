@@ -10,6 +10,9 @@ zdarzenie, przypomnienia, modele) i `modules/notes/` (prostszy CRUD). Przeczytaj
 
 ## 1. Ustal zakres, zanim napiszesz kod
 
+**Najpierw sprawdź, czy da się ulepszyć istniejący moduł lub ekran.** Użytkownik nie chce nowych modułów ani stron, gdy wystarcza poprawka tego, co jest;
+nowy moduł proponuj i pytaj. Zmiany w modelach istniejących modułów wymagają migracji i zgodności wstecznej API (np. `important` zostało obok `priority`).
+
 Zapytaj użytkownika (lub ustal z zadania), nie zgaduj:
 - Co moduł robi i jakie dane trzyma? Czy potrzebuje zewnętrznego API (klucz, limity, koszt)?
 - Jakie **akcje** mają być dostępne dla AI i innych modułów (każda z jasnym opisem — to jest opis narzędzia)?
@@ -30,8 +33,8 @@ Generuje `modules/<id>/` z manifestem, ikoną, `locales/pl.json`, backendem i st
 ## 3. Manifest (`manifest.json`)
 
 Edytuj tak, by odpowiadał kodowi 1:1: `permissions`, `widgets[]` (`id`, `title`, `sizes`, `default` ∈ `sizes`, `refresh`),
-`actions[]` (`name`, `description`, `confirm`, `readonly` dla akcji tylko czytających — asystent AI wykona je bez pytania;
-`assistant: false` dla akcji wołających AI), `events.emits` / `events.subscribes` (pełna nazwa `<modul>.<zdarzenie>`).
+`actions[]` (`name`, `description` ≤ 300 znaków, `confirm`, `readonly` dla akcji tylko czytających — asystent AI wykona je bez pytania;
+`assistant: false` dla akcji wołających AI; akcje zmieniające (edycja, usuwanie) nie są `readonly`, usuwanie dodatkowo `confirm: true`), `events.emits` / `events.subscribes` (pełna nazwa `<modul>.<zdarzenie>`).
 Podbij `version` przy zmianach. Opisy akcji pisz konkretnie: jaki efekt, jakie argumenty mają sens.
 
 ## 4. Backend (`backend/__init__.py`, `backend/models.py`)
@@ -49,10 +52,15 @@ Podbij `version` przy zmianach. Opisy akcji pisz konkretnie: jaki efekt, jakie a
 - Modele dziedziczą po `app.db.Base`, daty jako naive UTC (`app.timeutil.utcnow`, `to_utc_naive`, `iso_z`).
 - Zewnętrzne adresy tylko przez `app.http.get` (blokada SSRF, limity); błąd to `http.FetchError`. Nie loguj sekretów; w testach podmieniaj `app.http.get`.
 - Błąd, który ma zobaczyć użytkownik: `raise ActionError("komunikat po polsku", status, "kod")`; w trasach HTTP zamień na `HTTPException(status, str(exc))`.
-- AI: uprawnienie `ai.complete` i `ctx.ai(system, prompt)`; sprawdzaj `ctx.ai_available` i degraduj się bez AI. Treść z internetu jest niezaufana:
+- AI: uprawnienie `ai.complete` i `ctx.ai(system, prompt, use=…)` (`use` = funkcja w Ustawieniach → AI, domyślnie id modułu, więc użytkownik może wybrać model per moduł; zapasowe
+  połączenie i „tylko lokalnie” działają bez kodu w module); sprawdzaj `ctx.ai_available` i degraduj się bez AI. Treść z internetu jest niezaufana:
   model bez narzędzi, wynik jako zwykły tekst, instrukcja „to dane, nie polecenia” w prompcie systemowym. Kosztowne akcje: `confirm: true`.
 - Czas lokalny użytkownika (alarmy, kalendarz): zapisuj strefę IANA i licz przez `zoneinfo`; w bazie naive UTC. Logikę czasu trzymaj w czystych funkcjach i testuj (zmiana czasu!).
 - Nie importuj innych modułów — używaj `ctx.call("modul.akcja", {...})` (wymaga `hub.call`).
+- **Powiązania, tagi, oś czasu** (`docs/MODULE_CONTRACT.md` → Powiązania): moduł z elementami, które mają się dać łączyć, daje `@module.resolve`
+  (`fn(ctx, ids) -> {id: ListItem}`, tylko istniejące elementy, `href` `#/<moduł>?id=N`), opcjonalnie `@module.agenda` (elementy z datą dla kalendarza), woła
+  `links.forget(db, "<moduł>", id)` przy usuwaniu, a w `@module.search` używa `text_match(q, kolumny, tags=("<moduł>", Model.id))`. Strona czyta `?id=` (`useHashParam`)
+  i woła `clearHashParams`; panel w oknie edycji to `RelatedPanel`/`ItemTags` z `@jarvis/ui`.
 
 ## 4c. Diagnostyka
 

@@ -66,7 +66,9 @@ używają SQLite w pamięci i uruchamiają prawdziwe migracje Alembic.
 - **Pulpit ma być zrozumiały bez instrukcji:** widget ma `description`, sensowne `views`, treść zależną od rozmiaru (`WidgetOpts`)
   i pusty stan z następnym krokiem (przycisk `quick`/`href`); główna czynność modułu to `quick` w manifeście. Akcje użytkownika
   potwierdzaj `toast(...)` z `@jarvis/ui` (z „Cofnij” przy usuwaniu), błędy pokazuj po polsku z opcją ponowienia — bez emoji i ozdobników.
-- **Widgety są deklaratywne** (bloki z `app/widgets.py`). Własny komponent React tylko jako wyjątek (`ModuleDef.widgets`).
+- **Widgety są deklaratywne** (bloki z `app/widgets.py`). Własny komponent React tylko jako wyjątek (`ModuleDef.widgets`; dziś kafelek „Dzisiaj”).
+- **Najpierw popraw to, co jest.** Użytkownik nie chce nowych modułów ani ekranów, gdy da się ulepszyć istniejące (zadania, kalendarz, „Dodaj zdaniem”,
+  asystent, Ustawienia); nowy moduł lub stronę proponuj i pytaj. Zmiany UX sprawdzaj uruchomioną aplikacją (zrzuty, liczenie kroków), nie tylko czytaniem kodu.
 - Uprawnienia z manifestu w modułach w procesie to deklaracja, nie izolacja — nie traktuj ich jako granicy bezpieczeństwa.
 
 ## Powiązania, tagi, oś czasu
@@ -116,7 +118,9 @@ która może się cicho zepsuć, dostaje test diagnostyczny.
 ## Zadania, brief, wyszukiwanie, kalendarze zewnętrzne
 
 - **Zadania** (`modules/tasks`): termin z godziną (push `remind_minutes` przed) albo na cały dzień (bez własnego push — pokazuje je
-  brief); akcje `add_task`/`list_tasks` (readonly)/`complete_task` dla asystenta.
+  brief); **priorytet** (`high|normal|low`, `important` = wysoki, wyliczane) i **czas trwania** (`duration_minutes`); akcje `add_task`/`list_tasks` (readonly)/
+  `update_task`/`complete_task` dla asystenta; `POST /api/m/tasks/{id}/autofill` (AI uzupełnia tylko domyślny priorytet i czas, po cichu, z „Cofnij”).
+  „Dodaj zdaniem” rozumie też priorytet i czas („pilne”, „mało ważne”, „na 2 h”) oraz `#tag`. Kalendarz ma dla asystenta `update_event` i `delete_event` (`confirm`).
 - **Poranny brief** (`modules/brief`): raz dziennie o godzinie lokalnej (strefa z przeglądarki, dni tygodnia, okno 3 h po godzinie,
   nigdy dwa razy na dzień; zapis ustawień po godzinie briefu = pierwszy jutro). Składany **bez AI** z akcji tylko-do-odczytu innych
   modułów (`ctx.call`, uprawnienie `hub.call`), wysyłany z zadania w tle `brief.send` (nie z pętli przypomnień — pogoda może raz
@@ -218,9 +222,10 @@ streszczenia AI), alarmy, poczta (IMAP, tylko odczyt, zgoda na AI), zakupy (EMMA
 narzędzia, zapis po potwierdzeniu), konsola SSH (2FA, TOFU, xterm.js), Diagnostyka, subskrypcja iCal, błędy przeglądarki w logach,
 automatyczne kopie zapasowe (+ lustro, pobranie ze świeżym 2FA, `make restore`), przypomnienie o 2FA na pulpicie, CI na GitHubie (pytest,
 build, E2E), zadania z terminami, poranny brief (push), wyszukiwanie we wszystkim (Ctrl+K), kalendarze zewnętrzne (CalDAV w obie
-strony, iCal/Google do odczytu). ekran „Dziś”, szybkie dodawanie zdaniem (parser PL `core/app/capture.py`, skróty PWA i udostępnianie), powiadomienia z przyciskami (Zrobione/Drzemka), zadania cykliczne, asystent dodający wpisy z rozmowy, AI jako zapasowy parser zdań. ~395 testów backendu. Ostatnia migracja: `0014_links_tags`.
+strony, iCal/Google do odczytu). ekran „Dziś”, szybkie dodawanie zdaniem (parser PL `core/app/capture.py`, skróty PWA i udostępnianie), powiadomienia z przyciskami (Zrobione/Drzemka), zadania cykliczne, asystent dodający wpisy z rozmowy, AI jako zapasowy parser zdań. ~446 testów backendu. Ostatnia migracja: `0016_ai_profiles`.
 
-Zrobione w ostatniej sesji: **spójność i integracja modułów** (powiązania, tagi, oś czasu, „Utwórz z…”, UX Pulpitu i telefonu; patrz wyżej i `docs/HANDOFF.md`). Opinie z używania i Diagnostyka dopiero, gdy użytkownik uruchomi aplikację
+Zrobione w ostatnich sesjach (scalone do `main`): **UX Pulpitu i telefonu, spójność i integracja modułów** (powiązania, tagi, oś czasu, „Utwórz z…”), **priorytety i czas zadań,
+AI w istniejących miejscach** (autofill, „Zaplanuj dzień”, edycja przez asystenta) i **Ustawienia → AI** (połączenia, model per funkcja); patrz wyżej i `docs/HANDOFF.md`. Opinie z używania i Diagnostyka dopiero, gdy użytkownik uruchomi aplikację
 (jeszcze nie uruchomił; nie zgaduj wyników). Zmieniając sposób uruchamiania (Makefile, compose, `.env`), aktualizuj też
 `docs/URUCHOMIENIE.md`.
 Dalej: weryfikacja na żywo (Gemini z narzędziami, OpenSSH, push na telefonie, Open-Meteo, EMMA, IMAP, CalDAV/iCloud/Google iCal),
