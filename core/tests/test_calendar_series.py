@@ -255,3 +255,24 @@ def test_editing_a_series_from_another_zone_keeps_the_zone_it_repeats_in(authed)
     with SessionLocal() as s:
         assert s.get(Event, ev["id"]).repeat_tz == WAW
     assert starts(listed(authed)) == ["2030-03-20T17:00:00Z", "2030-03-27T17:00:00Z", "2030-04-03T16:00:00Z"]  # still 18:00 Warsaw
+
+
+def test_migration_0018_keeps_existing_events_as_single_events(tmp_path):
+    from alembic import command
+    from alembic.config import Config
+    from sqlalchemy import create_engine
+
+    from app import migrate
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'old.db'}")
+    cfg = Config(str(migrate._INI))
+    with engine.begin() as conn:
+        cfg.attributes["connection"] = conn
+        command.upgrade(cfg, "0017")
+        conn.exec_driver_sql("INSERT INTO calendar_events (title, description, start, all_day, reminded, recurring, dirty) "
+                             "VALUES ('Stare', '', '2026-01-01 09:00:00', 0, 0, 0, 0)")
+        command.upgrade(cfg, "0018")
+        row = conn.exec_driver_sql("SELECT title, repeat, repeat_tz, exdates, reminded_for FROM calendar_events").one()
+        assert tuple(row) == ("Stare", None, None, "", None)  # not a series, nothing excluded
+        command.downgrade(cfg, "0017")
+        assert conn.exec_driver_sql("SELECT title FROM calendar_events").scalar() == "Stare"

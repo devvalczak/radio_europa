@@ -152,6 +152,9 @@ Pełny opis: `docs/MODULE_CONTRACT.md` → „Integracja z resztą aplikacji”.
 - **Jedna bramka AI:** `hub.assistant_hidden(db)`; poczta bez zgody jest wycięta z narzędzi, promptu, stanu czatu i odpowiedzi `links`. Brief składa się bez AI i czyta pocztę (nadawcy/tematy na stronie, w push licznik).
 - **Poprawki znalezione przy okazji:** trwałe id maili (migracja 0017, `mail.get_message` przyjmuje też `id`), `task_created`/`task_done`/`event_created` emitowane także z tras REST i przycisku „Zrobione”,
   powiadomienia zadań/kalendarza/alarmów otwierają konkretny element (`?id=`), alarmy mają edycję, tagi i „Powiązane”, newsy `resolve` i `ref`, zadania deklarują `ai.complete`.
+- **Wydarzenia cykliczne (po 4a, ta sama gałąź):** migracja `0018`, `core/app/recurrence.py` (czyste funkcje, testy `test_recurrence.py`), `modules/calendar/backend/series.py`,
+  formularz kalendarza z polem „Powtarzaj” i oknem „Cała seria / Tylko to wydarzenie”, akcje asystenta z `repeat`/`occurrence`/`scope`, „Dodaj zdaniem” (powtarzanie z godziną = wydarzenie).
+  Brak: końca serii, zakresu „to i następne”, wysyłania serii do CalDAV (zostaje w Jarvisie), weryfikacji na żywo w telefonie i Google (kanał iCal rozwija serię na pojedyncze wydarzenia).
 - **Zostało własnym kodem (świadomie):** ekran „Dziś” (`Today.tsx`) i kafelek „Dzisiaj” (`modules/brief/frontend/today.tsx`) wołają akcje po nazwach (wyjątek z kontraktu); nowy rodzaj zdania w „Dodaj zdaniem”
   wymaga najpierw obsługi w `capture.py`; jeden typ elementu na moduł (adres `<moduł>:<id>` bez typu); nikt nie subskrybuje zdarzeń (`@module.on`) — brak sensownego pierwszego odbiorcy.
 - **Nieweryfikowane:** karta zatwierdzenia asystenta z nazwą elementu z `/api/hub/resolve` (UI sprawdzone tsc i testami backendu, nie z żywym AI), AI nadal nigdy nie sprawdzone u prawdziwego dostawcy.
