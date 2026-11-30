@@ -19,7 +19,6 @@ const pl = {
     tagsFailed: "Zapisano, ale nie udało się dodać tagów.",
     examples: ["jutro 9 dentysta", "w piątek zapłacić za prąd !", "mleko 2 szt #dom", "jutro raport pilne na 2 h", "co tydzień wyrzucić śmieci", "notatka: pomysł na prezent"],
     kindLabel: "Rodzaj wpisu",
-    kinds: { task: "Zadanie", event: "Wydarzenie", shopping: "Zakupy", note: "Notatka" },
     save: "Zapisz",
     noDate: "Wydarzenie potrzebuje daty, np. „jutro 9 spotkanie”.",
     unsure: "Nie rozpoznałem w tym zdaniu daty ani godziny. AI może spróbować je zrozumieć; wtedy to zdanie zostanie wysłane do skonfigurowanego dostawcy AI.",
@@ -31,7 +30,8 @@ const pl = {
     repeats: { daily: "codziennie", weekdays: "w dni robocze", weekly: "co tydzień", monthly: "co miesiąc", yearly: "co rok" } as Record<string, string>,
     quantity: (n: number) => `Ilość: ${n}`,
     open: "Dodaj zdaniem",
-    saved: { task: "Dodano zadanie", event: "Dodano wydarzenie", shopping: "Dodano do zakupów", note: "Dodano notatkę" },
+    savedFallback: "Dodano",
+    unavailable: "Nie ma włączonego modułu, który zapisze ten rodzaj wpisu.",
   },
   today: {
     title: "Dziś",

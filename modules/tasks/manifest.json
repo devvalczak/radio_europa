@@ -100,7 +100,9 @@
       "duration_minutes": "duration_minutes",
       "repeat": "repeat",
       "tz": "tz"
-    }
+    },
+    "saved": "Dodano zadanie",
+    "order": 10
   },
   "accepts": [
     {

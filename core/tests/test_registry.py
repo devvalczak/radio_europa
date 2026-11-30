@@ -337,3 +337,12 @@ def test_unknown_forced_kind_is_rejected(authed):
     r = authed.post("/api/hub/capture/parse", json={"text": "coś", "kind": "alarm"})
     assert r.status_code == 422
     assert authed.post("/api/hub/capture/parse", json={"text": "coś", "kind": "note"}).json()["action"] == "notes.create"
+
+
+def test_accepts_limits_come_from_the_action_schema(authed):
+    r = authed.get("/api/hub/registry").json()
+    limits = {a["module"]: a["limits"] for a in r["accepts"]}
+    assert limits["tasks"]["title"] == 300 and limits["calendar"]["title"] == 200  # what the old UI hard-coded
+    assert limits["notes"]["body"] > 1000
+    assert [c["kind"] for c in r["capture"]] == ["task", "event", "shopping", "note"]  # stable order for the UI
+    assert {c["kind"]: c["saved"] for c in r["capture"]}["shopping"] == "Dodano do zakupów"

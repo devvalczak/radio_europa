@@ -64,7 +64,9 @@
     "action": "create",
     "map": {
       "title": "content"
-    }
+    },
+    "saved": "Dodano notatkę",
+    "order": 40
   },
   "accepts": [
     {

@@ -1,9 +1,9 @@
-import { api, ApiError, clearHashParams, itemType, notifyChanged, useHashParam } from "@jarvis/sdk";
+import { api, ApiError, clearHashParams, itemType, notifyChanged, useHashParam, useRegistry } from "@jarvis/sdk";
 import { autofillTask, Button, Card, ErrorText, PageTitle, Tabs, toast } from "@jarvis/ui";
 import { useEffect, useRef, useState } from "react";
 import { errorText, t } from "./i18n";
 
-type Kind = "task" | "event" | "shopping" | "note";
+type Kind = string; // task | event | shopping | note: the kinds the loaded modules accept (manifest `capture`)
 interface Parsed {
   kind: Kind;
   problem: string | null;
@@ -17,7 +17,7 @@ interface Parsed {
   tags?: string[];
   ai: boolean;
   found: string[];
-  action: string;
+  action: string | null; // null: no module for this kind (problem "unavailable")
   input: Record<string, unknown>;
 }
 
@@ -39,9 +39,13 @@ const speech = (): (new () => Recognition) | null => {
 /** One sentence in, a preview out, then the ordinary hub action (audit + toast like every other write). */
 export function Capture() {
   const shared = useHashParam("text");
-  const kindParam = useHashParam("kind") as Kind | null;
+  const kindParam = useHashParam("kind");
+  const { capture: kinds } = useRegistry();
   const [text, setText] = useState(shared ?? "");
-  const [kind, setKind] = useState<Kind | null>(kindParam && ["task", "event", "shopping", "note"].includes(kindParam) ? kindParam : null);
+  const [kind, setKind] = useState<Kind | null>(kindParam);
+  useEffect(() => {
+    if (kinds.length > 0 && kind && !kinds.some((k) => k.kind === kind)) setKind(null); // a stale or unknown ?kind=
+  }, [kinds, kind]);
   const [parsed, setParsed] = useState<Parsed | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -88,7 +92,7 @@ export function Capture() {
   };
 
   const save = async () => {
-    if (!parsed || parsed.problem) return;
+    if (!parsed || parsed.problem || !parsed.action) return;
     setBusy(true);
     setError("");
     try {
@@ -105,7 +109,7 @@ export function Capture() {
       const id = it ? itemId : undefined;
       // a task written without a priority or a length: the AI (if configured) suggests them, with "Cofnij"
       if (it?.autofill && parsed.action === `${module}.${it.actions.create}` && itemId && parsed.priority !== "high" && parsed.priority !== "low" && !parsed.duration_minutes) void autofillTask(itemId, () => notifyChanged(module));
-      toast(t.capture.saved[parsed.kind], { action: { label: t.quick.open, run: () => (window.location.hash = `#/${module}${id ? `?id=${id}` : ""}`) } });
+      toast(kinds.find((k) => k.kind === parsed.kind)?.saved ?? t.capture.savedFallback, { action: { label: t.quick.open, run: () => (window.location.hash = `#/${module}${id ? `?id=${id}` : ""}`) } });
       setText("");
       setKind(null);
       setParsed(null);
@@ -156,7 +160,7 @@ export function Capture() {
               label={t.capture.kindLabel}
               value={parsed.kind}
               onChange={(k) => { setKind(k); if (aiMode) void runAi(k); }}
-              items={(["task", "event", "shopping", "note"] as Kind[]).map((k) => ({ value: k, label: t.capture.kinds[k] }))}
+              items={kinds.map((k) => ({ value: k.kind, label: k.title }))}
             />
             <p><b>{parsed.title}</b></p>
             {parsed.due && <p className="muted">{when(parsed)}{parsed.repeat ? ` · ${t.capture.repeats[parsed.repeat] ?? ""}` : ""}</p>}
@@ -167,7 +171,7 @@ export function Capture() {
             )}
             {parsed.tags && parsed.tags.length > 0 && <p className="muted">{parsed.tags.map((x) => `#${x}`).join(" ")}</p>}
             {parsed.input.quantity != null && Number(parsed.input.quantity) > 1 && <p className="muted">{t.capture.quantity(Number(parsed.input.quantity))}</p>}
-            {parsed.problem && <p className="error">{t.capture.noDate}</p>}
+            {parsed.problem && <p className="error">{parsed.problem === "no_date" ? t.capture.noDate : t.capture.unavailable}</p>}
             {aiMode && <p className="muted">{t.capture.fromAi}</p>}
             {parsed.ai && !aiMode && (parsed.found.length === 0 || parsed.problem) && (
               <div className="stack">

@@ -55,13 +55,21 @@ def capture_kinds_from(manifests) -> dict[str, dict]:
         if cap:
             out[cap["kind"]] = {"module": manifest["id"], "title": cap["title"], "keywords": list(cap["keywords"]),
                                 "action": f"{manifest['id']}.{cap['action']}", "map": dict(cap["map"]),
-                                "requires": list(cap.get("requires", []))}
-    return out
+                                "requires": list(cap.get("requires", [])), "saved": cap.get("saved") or f"Dodano: {cap['title']}",
+                                "order": cap.get("order", 100)}
+    return dict(sorted(out.items(), key=lambda kv: (kv[1]["order"], kv[1]["module"])))
 
 
 def capture_kinds(hub: Hub) -> dict[str, dict]:
     ok = {m["id"] for m in hub.modules if m["status"] == "ok"}
     return capture_kinds_from(m for mid, m in hub.manifests.items() if mid in ok)
+
+
+def _limits(hub: Hub, module: str, action: str, mapping: dict[str, str]) -> dict[str, int]:
+    """Longest text the target field takes (from the action's input schema), per source field, so the UI can clip."""
+    model = hub.actions[f"{module}.{action}"].input_model
+    props = model.model_json_schema().get("properties", {}) if model else {}
+    return {src: props[dst]["maxLength"] for src, dst in mapping.items() if "maxLength" in props.get(dst, {})}
 
 
 def accepts(hub: Hub) -> list[dict]:
@@ -72,13 +80,15 @@ def accepts(hub: Hub) -> list[dict]:
     for mid, manifest in hub.manifests.items():
         if mid not in ok:
             continue
+        quick = {q["id"]: q for q in manifest.get("quick", [])}
         for a in manifest.get("accepts", []):
             out.append({"module": mid, "id": a["id"], "from": list(a["from"]), "title": a["title"], "quick": f"{mid}.{a['quick']}",
-                        "map": dict(a["map"]), "order": a.get("order", 100)})
+                        "map": dict(a["map"]), "limits": _limits(hub, mid, quick[a["quick"]]["action"], a["map"]),
+                        "order": a.get("order", 100)})
     return sorted(out, key=lambda a: (a["order"], a["module"]))
 
 
 def build(hub: Hub) -> dict:
     kinds = capture_kinds(hub)
     return {"items": items(hub), "accepts": accepts(hub),
-            "capture": [{"kind": k, "title": v["title"], "module": v["module"]} for k, v in kinds.items()]}
+            "capture": [{"kind": k, "title": v["title"], "module": v["module"], "saved": v["saved"]} for k, v in kinds.items()]}

@@ -220,18 +220,24 @@ export function ItemTags({ itemRef }: { itemRef: string }) {
 /** "Utwórz z…": makes a task, event or note out of this item (mail, note, article) in a prefilled quick form; the new
     item is linked back to this one. `text` goes into the note/description, `title` into the title fields. */
 export function CreateFrom({ itemRef, title, text = "" }: { itemRef: string; title: string; text?: string }) {
+  const { accepts } = useRegistry();
   const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+  const source: Record<string, string> = { title, text, body: `${title}${text ? `\n\n${text}` : ""}` };
+  if (accepts.length === 0) return null; // what can be created comes from the modules' manifests (`accepts`)
   return (
     <Menu
       label="Utwórz z tego elementu"
       trigger="Utwórz z…"
       align="start"
       wide
-      entries={[
-        { type: "item", label: "Zadanie", onSelect: () => openQuick("tasks.new", { values: { title: clip(title, 300) }, linkTo: itemRef }) },
-        { type: "item", label: "Wydarzenie", onSelect: () => openQuick("calendar.new", { values: { title: clip(title, 200) }, linkTo: itemRef }) },
-        { type: "item", label: "Notatka", onSelect: () => openQuick("notes.new", { values: { content: clip(`${title}${text ? `\n\n${text}` : ""}`, 5000) }, linkTo: itemRef }) },
-      ]}
+      entries={accepts.map((a) => ({
+        type: "item" as const,
+        label: a.title,
+        onSelect: () => openQuick(a.quick, {
+          values: Object.fromEntries(Object.entries(a.map).map(([from, to]) => [to, clip(source[from] ?? "", a.limits[from] ?? 5000)])),
+          linkTo: itemRef,
+        }),
+      }))}
     />
   );
 }

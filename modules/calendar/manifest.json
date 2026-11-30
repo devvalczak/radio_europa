@@ -100,7 +100,9 @@
     },
     "requires": [
       "due"
-    ]
+    ],
+    "saved": "Dodano wydarzenie",
+    "order": 20
   },
   "accepts": [
     {

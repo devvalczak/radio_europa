@@ -102,7 +102,9 @@
     "map": {
       "title": "query",
       "quantity": "quantity"
-    }
+    },
+    "saved": "Dodano do zakupów",
+    "order": 30
   },
   "tasks": [
     {

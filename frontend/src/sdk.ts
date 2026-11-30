@@ -48,15 +48,38 @@ export interface ItemType {
   autofill: boolean; // the module fills defaults after creation (POST /api/m/<module>/{id}/autofill)
 }
 
-let registry: ItemType[] = [];
-let registryLoad: Promise<ItemType[]> | null = null;
+/** "Utwórz z…": what a module creates from another item (manifest `accepts`). `map` goes from the source's fields
+    (title, text, body = title and text) to the fields of the module's quick form; `limits` are the longest texts it takes. */
+export interface Accepts {
+  module: string;
+  id: string;
+  title: string;
+  quick: string; // "<module>.<quick id>"
+  map: Record<string, string>;
+  limits: Record<string, number>;
+}
+/** What a sentence in "Dodaj zdaniem" can become (manifest `capture`), in display order. */
+export interface CaptureKind {
+  kind: string;
+  title: string;
+  module: string;
+  saved: string; // the toast after saving
+}
+export interface Registry {
+  items: ItemType[];
+  accepts: Accepts[];
+  capture: CaptureKind[];
+}
+
+let registry: Registry = { items: [], accepts: [], capture: [] };
+let registryLoad: Promise<Registry> | null = null;
 const registryListeners = new Set<() => void>();
 
 /** Loads the registry once (a failure is retried on the next call). Safe to call from anywhere. */
-export function loadRegistry(): Promise<ItemType[]> {
-  registryLoad ??= api<{ items: ItemType[] }>("/hub/registry")
+export function loadRegistry(): Promise<Registry> {
+  registryLoad ??= api<Registry>("/hub/registry")
     .then((r) => {
-      registry = r.items;
+      registry = r;
       registryListeners.forEach((fn) => fn());
       return registry;
     })
@@ -68,12 +91,12 @@ export function loadRegistry(): Promise<ItemType[]> {
 }
 
 /** The item type of a module, from what is loaded so far (undefined: no item type, or not loaded yet). */
-export const itemType = (module: string): ItemType | undefined => registry.find((i) => i.module === module);
+export const itemType = (module: string): ItemType | undefined => registry.items.find((i) => i.module === module);
 /** Name of an item type for people ("Zadanie"); falls back to the module id. */
 export const itemLabel = (module: string): string => itemType(module)?.label ?? module;
 
 /** Registry as React state: loads it on first use and re-renders when it arrives. */
-export function useRegistry(): ItemType[] {
+export function useRegistry(): Registry {
   const [, bump] = useState(0);
   useEffect(() => {
     const fn = () => bump((n) => n + 1);
