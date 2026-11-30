@@ -22,11 +22,11 @@ from fastapi import Request
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
-from . import ai, backup, crypto, logs, scheduler
+from . import ai, backup, capture_ai, crypto, logs, registry, scheduler
 from .ai_uses import USES
 from .config import settings
 from .hub import hub
-from .models import PushSubscription, User
+from .models import EntityLink, EntityTag, PushSubscription, User
 from .sdk import Check, Ctx
 from .timeutil import utcnow
 
@@ -281,6 +281,41 @@ def _ai_call(env: Env) -> Check:
 def _modules(env: Env) -> list[Check]:
     return [Check("ok" if m["status"] == "ok" else "error", f"wersja {m.get('version', '?')}" if m["status"] == "ok" else m["error"],
                   "" if m["status"] == "ok" else "Moduł jest wyłączony do czasu naprawy; reszta działa.", m["name"]) for m in hub.modules]
+
+
+_KIND_NAMES = {"task": "zadania", "event": "wydarzenia", "shopping": "zakupy", "note": "notatki"}
+
+
+@core_check("modules.integration", "modules", "Integracja modułów (Dodaj zdaniem, Utwórz z…, powiązania)")
+def _integration(env: Env) -> list[Check]:
+    """What the modules' manifests currently offer to the rest of the app. A module that is down takes its part away
+    quietly (a kind of sentence, a menu entry, the links to its items), so this says what is missing and why it matters."""
+    out = []
+    kinds = registry.capture_kinds(hub)
+    missing = [_KIND_NAMES[k] for k in capture_ai.KIND_HELP if k not in kinds]
+    if missing:
+        out.append(Check("warn", f"Brak rodzajów wpisu: {', '.join(missing)}", "Zdania tego rodzaju nie zapiszą się tam, gdzie zwykle. Sprawdź moduły w tej grupie.",
+                         "„Dodaj zdaniem”"))
+    else:
+        out.append(Check("ok", f"Rozpoznaje: {', '.join(_KIND_NAMES[k] for k in kinds)}", title="„Dodaj zdaniem”"))
+    accepts = registry.accepts(hub)
+    if accepts:
+        out.append(Check("ok", f"Utworzysz: {', '.join(a['title'] for a in accepts)}", title="„Utwórz z…”"))
+    else:
+        out.append(Check("warn", "Menu jest puste (żaden moduł nie przyjmuje elementów)", "Moduły zadań, kalendarza i notatek deklarują, co przyjmują.", "„Utwórz z…”"))
+    alive = {m["id"] for m in hub.modules if m["status"] == "ok"} & {mid for mid, _ in hub.resolvers}
+    counts: Counter[str] = Counter()
+    for col in (EntityLink.src_module, EntityLink.dst_module, EntityTag.module):
+        for module, n in env.db.execute(select(col, func.count()).group_by(col)).all():
+            counts[module] += n
+    gone = {m: n for m, n in counts.items() if m not in alive}
+    if gone:
+        names = ", ".join(f"{m} ({n})" for m, n in sorted(gone.items()))
+        out.append(Check("warn", f"Powiązania i tagi wskazują moduły, które nie działają: {names}",
+                         "Nic nie jest kasowane: wrócą widoczne, gdy moduł zacznie działać (sprawdź grupę Moduły).", "Powiązania"))
+    else:
+        out.append(Check("ok", "Każde powiązanie wskazuje działający moduł", title="Powiązania"))
+    return out
 
 
 @core_check("modules.widgets", "modules", "Widgety pulpitu (czas generowania)")

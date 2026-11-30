@@ -306,6 +306,20 @@ def widget_today(ctx: Ctx, opts: WidgetOpts):
 
 
 # --- diagnostics --------------------------------------------------------------------------------------------------
+@module.diagnostic("sections", "Sekcje porannego briefu")
+def diag_sections(ctx: Ctx) -> Check:
+    s = ctx.db.get(BriefSettings, 1)
+    if s is None:
+        return Check("skip", "Brief nie jest jeszcze ustawiony")
+    wanted = [x for x in s.sections.split(",") if x]
+    known = sections()
+    down = [x for x in wanted if x not in known]
+    if down:
+        return Check("warn", f"Zapisane sekcje bez działającego modułu: {', '.join(down)}; brief je pomija",
+                     "Wrócą do briefu same, gdy moduł zacznie działać (sprawdź grupę Moduły).")
+    return Check("ok", f"{len(wanted)} z {len(known)} dostępnych sekcji" if wanted else "Żadna sekcja nie jest włączona")
+
+
 @module.diagnostic("schedule", "Poranny brief")
 def diag_schedule(ctx: Ctx) -> Check:
     from app.config import settings

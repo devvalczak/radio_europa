@@ -134,3 +134,46 @@ def test_push_device_routes(authed, monkeypatch):
     monkeypatch.setattr(settings, "vapid_private_key", "")
     assert authed.post("/api/push/status", json={"endpoint": "https://push.example/x"}).json() == {"registered": False}
     assert authed.post("/api/push/test-device", json={"endpoint": "https://push.example/x"}).status_code == 503
+
+
+def test_integration_check_says_what_the_modules_offer(authed):
+    checks = by_id(authed.get("/api/system/diagnostics").json())
+    res = {r["title"]: r for r in checks["modules.integration"]["result"]["results"]}
+    assert [r["status"] for r in res.values()] == ["ok", "ok", "ok"]
+    assert "zadania, wydarzenia, zakupy, notatki" in res["„Dodaj zdaniem”"]["detail"]
+    assert "Zadanie" in res["„Utwórz z…”"]["detail"] and "Notatka" in res["„Utwórz z…”"]["detail"]
+
+
+def test_integration_check_notices_a_module_that_is_down(authed):
+    from app.hub import hub
+
+    t = authed.post("/api/m/tasks", json={"title": "A"}).json()["id"]
+    n = authed.post("/api/m/notes", json={"content": "# B"}).json()["id"]
+    authed.post("/api/hub/links", json={"a": f"tasks:{t}", "b": f"notes:{n}"})
+    entry = next(m for m in hub.modules if m["id"] == "notes")
+    entry["status"] = "error"
+    try:
+        res = {r["title"]: r for r in by_id(authed.get("/api/system/diagnostics").json())["modules.integration"]["result"]["results"]}
+        assert res["„Dodaj zdaniem”"]["status"] == "warn" and "notatki" in res["„Dodaj zdaniem”"]["detail"]
+        assert res["Powiązania"]["status"] == "warn" and "notes (1)" in res["Powiązania"]["detail"]
+        assert "Nic nie jest kasowane" in res["Powiązania"]["hint"]  # purge_orphans leaves modules that are down alone
+    finally:
+        entry["status"] = "ok"
+
+
+def test_brief_sections_check(authed):
+    from app.hub import hub
+
+    def result():
+        return by_id(authed.get("/api/system/diagnostics").json())["brief.sections"]["result"]["results"][0]
+
+    assert result()["status"] == "skip"  # not configured yet
+    body = {"enabled": True, "time": "07:00", "tz": "Europe/Warsaw", "days": [1], "sections": ["weather", "tasks"]}
+    assert authed.put("/api/m/brief/settings", json=body).status_code == 200
+    assert result()["status"] == "ok" and "2 z 6" in result()["detail"]
+    entry = next(m for m in hub.modules if m["id"] == "weather")
+    entry["status"] = "error"
+    try:
+        assert result()["status"] == "warn" and "weather" in result()["detail"]
+    finally:
+        entry["status"] = "ok"
