@@ -549,7 +549,7 @@ button.theme-card:focus-visible { outline: 2px solid var(--focus); outline-offse
 
 /* --- Diagnostyka ------------------------------------------------------------------------------- */
 .diag-summary { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: -6px 0 16px; font-size: 14px; }
-.diag-summary span { display: inline-flex; align-items: center; gap: 6px; }
+.diag-summary > span { display: inline-flex; align-items: center; gap: 6px; }
 /* kolumny jak w murze (masonry): karty różnej wysokości układają się jedna pod drugą, bez dziur w rzędach siatki */
 .diag-grid { columns: 2 440px; column-gap: 16px; }
 .diag-group, .diag-grid > .card { break-inside: avoid; margin: 0 0 16px; }
