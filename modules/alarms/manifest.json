@@ -2,7 +2,7 @@
   "contract": 1,
   "id": "alarms",
   "name": "Alarmy",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Alarmy jednorazowe i cykliczne wysyłane jako powiadomienia push.",
   "permissions": [
     "push.send"
@@ -33,6 +33,23 @@
     {
       "name": "set_enabled",
       "description": "Włącza lub wyłącza alarm o podanym id."
+    }
+  ],
+  "items": [
+    {
+      "type": "alarm",
+      "label": "Alarm",
+      "href": "#/alarms?id={id}",
+      "capabilities": [
+        "search",
+        "resolve",
+        "agenda",
+        "reminders"
+      ],
+      "open": "highlight",
+      "actions": {
+        "create": "create"
+      }
     }
   ],
   "quick": [

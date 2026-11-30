@@ -2,7 +2,7 @@
   "contract": 1,
   "id": "notes",
   "name": "Notatki",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Notatki w Markdownie z tagami i wyszukiwaniem.",
   "widgets": [
     {
@@ -37,6 +37,21 @@
       "name": "search",
       "description": "Szuka notatek po tekście w tytule lub treści.",
       "readonly": true
+    }
+  ],
+  "items": [
+    {
+      "type": "note",
+      "label": "Notatka",
+      "href": "#/notes?id={id}",
+      "capabilities": [
+        "search",
+        "resolve"
+      ],
+      "open": "edit",
+      "actions": {
+        "create": "create"
+      }
     }
   ],
   "quick": [

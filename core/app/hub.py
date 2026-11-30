@@ -45,8 +45,9 @@ HOOK_CAPABILITIES = {"search": "search_hook", "resolve": "resolve_hook", "agenda
 
 
 class Hub:
-    # False: undeclared hooks only log a warning (migration period). True: the loader rejects such a module.
-    strict_integration = False
+    # True: a module whose hooks are not declared in the manifest is rejected. False: only a warning in the log
+    # (tests that build a bare Hub, or a migration period).
+    strict_integration = True
 
     def __init__(self) -> None:
         self.reset()
@@ -128,11 +129,13 @@ class Hub:
                     continue
                 if name not in actions:
                     raise ValueError(f"item action '{role}': unknown action '{name}'")
+                if role == "create":
+                    continue  # creates a new item: there is no id to take
                 model = module.actions[name][1]
                 if model is None or acts["id_field"] not in model.model_fields:
                     raise ValueError(f"item action '{role}': input of '{name}' has no field '{acts['id_field']}'")
-        elif in_code:
-            msg = f"hooks {sorted(in_code)} are not declared in manifest `items`"
+        elif in_code - {"search"}:  # search alone is a module-level hook (news hits are external links, no item type)
+            msg = f"hooks {sorted(in_code - {'search'})} are not declared in manifest `items`"
             if self.strict_integration:
                 raise ValueError(msg)
             log.warning("module %s: %s", mid, msg)

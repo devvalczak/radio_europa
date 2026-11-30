@@ -77,10 +77,14 @@ def test_capabilities_must_match_hooks():
 
 def test_undeclared_hooks_warn_then_fail_when_strict(caplog):
     with caplog.at_level(logging.WARNING, logger="jarvis.hub"):
-        make(hooks=["search"])
+        make(hooks=["resolve"])
     assert any("not declared" in r.message for r in caplog.records)
     with pytest.raises(ValueError, match="not declared"):
-        make(hooks=["search"], strict=True)
+        make(hooks=["resolve"], strict=True)
+
+
+def test_search_alone_needs_no_item_declaration():
+    make(hooks=["search"], strict=True)  # global search hits can be external links (news): no item type
 
 
 def test_item_actions_must_exist_and_take_the_id():
@@ -131,3 +135,31 @@ def test_registry_endpoint_lists_items(authed):
     r = authed.get("/api/hub/registry")
     assert r.status_code == 200
     assert isinstance(r.json()["items"], list)
+
+
+def test_real_modules_declare_their_items(authed):
+    items = {i["module"]: i for i in authed.get("/api/hub/registry").json()["items"]}
+    assert set(items) == {"notes", "tasks", "calendar", "alarms", "mail", "shopping"}
+    assert items["tasks"]["capabilities"] == ["search", "resolve", "agenda", "reminders"]
+    assert items["tasks"]["autofill"] and items["tasks"]["actions"]["complete"] == "complete_task"
+    assert items["alarms"]["open"] == "highlight"
+    assert all(i["linkable"] for i in items.values())
+    assert all(i["href"] == f"#/{i['module']}?id={{id}}" for i in items.values())
+
+
+def test_mail_is_gated_in_its_manifest():
+    import json
+    from pathlib import Path
+
+    m = json.loads((Path(__file__).parents[2] / "modules" / "mail" / "manifest.json").read_text(encoding="utf-8"))
+    assert m["assistant"]["gated"] is True
+
+
+def test_ssh_has_no_hub_surface():
+    """The shell must never be reachable by the assistant or another module: no actions, no accepts, no items."""
+    import json
+    from pathlib import Path
+
+    m = json.loads((Path(__file__).parents[2] / "modules" / "ssh" / "manifest.json").read_text(encoding="utf-8"))
+    for key in ("actions", "accepts", "capture", "items", "quick", "brief"):
+        assert not m.get(key), key

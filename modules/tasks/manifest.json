@@ -2,7 +2,7 @@
   "contract": 1,
   "id": "tasks",
   "name": "Zadania",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Zadania z terminami, ważnością i przypomnieniem push.",
   "permissions": [
     "push.send"
@@ -61,6 +61,27 @@
     {
       "name": "complete_task",
       "description": "Oznacza zadanie o podanym id jako zrobione (id z list_tasks)."
+    }
+  ],
+  "items": [
+    {
+      "type": "task",
+      "label": "Zadanie",
+      "href": "#/tasks?id={id}",
+      "capabilities": [
+        "search",
+        "resolve",
+        "agenda",
+        "reminders"
+      ],
+      "open": "edit",
+      "actions": {
+        "create": "add_task",
+        "update": "update_task",
+        "complete": "complete_task",
+        "id_field": "id"
+      },
+      "autofill": true
     }
   ],
   "events": {
