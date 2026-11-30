@@ -59,6 +59,17 @@ używają SQLite w pamięci i uruchamiają prawdziwe migracje Alembic.
   - Backend: świeży 2FA `app.security.verify_second_factor`/`second_factor_kind`; strefy czasu `app.timeutil` (`Zone` w modelach, `zone`, `zone_or_422`, `zone_or_utc`);
     moduły działające `hub.running`/`hub.running_ids`; klucz szyfrowania `crypto.require()`; błąd AI w akcji `app.sdk.ai_failed`; czytanie odpowiedzi z limitem `http._read_capped`.
   Szkielety typu „ładowanie → błąd → pusty stan → lista” i podobne warianty tego samego dialogu to też duplikacja: złóż z istniejących klocków albo dodaj klocek.
+- **Jakość pracy i raportowanie — obowiązuje zawsze.**
+  1. **„Gotowe” = zmierzone, nie obejrzane.** Zmianę wyglądu uznaję za skończoną po pomiarze w DOM (odstępy, symetria, rozmiary), nie po „wygląda dobrze na zrzucie”.
+     Czego nie da się zmierzyć, o tym piszę wprost, że sprawdziłem na oko.
+  2. **Najpierw szukam klocka.** Przed napisaniem elementu UI, helpera czy walidatora `grep` po `@jarvis/ui`, SDK i `app.*`; własny kod dopiero, gdy nic nie pasuje.
+  3. **Błąd = poprawka wzorca, nie jednego miejsca.** Naprawiając coś powtarzalnego (przełącznik, ikona, siatka, selektor) szukam wszystkich wystąpień tego wzorca i poprawiam je w tej samej turze.
+  4. **Selektory CSS wąskie.** W komponentach współdzielonych nie piszę `.x span` / `.x div` (łapią elementy zagnieżdżone, np. ikonę w podsumowaniu); używam `.x > .klasa` albo własnej klasy.
+  5. **Raport rozdziela poziomy pewności:** uruchomione i zmierzone / tylko `tsc`, testy, build / nieuruchamiane. Nie piszę „sprawdzone” o czymś innym niż to, co sprawdziłem.
+  6. **Mówię, czego nie mogłem sprawdzić:** środowisko chmurowe to Chromium bez Dockera i telefonu (nie Safari na iPhonie, nie laptop użytkownika). Przy zmianach UI dopisuję jedno zdanie, co zostaje do sprawdzenia na urządzeniu.
+  7. **Zmiana wspólnego komponentu = przegląd wszystkich użyć:** `grep` po użyciach i obejrzenie każdego typu kontekstu (karta, dialog, toast, lista, telefon).
+  8. **Nowy wspólny klocek ma weryfikację zachowania** (test lub asercja geometrii, tam gdzie to wykonalne); jeśli jej nie ma, piszę to w raporcie.
+  9. **Plan przy zmianie wielu plików:** krótka lista „co zmieniam i w jakiej kolejności” przed edycjami, żeby audyt nie szedł kilkoma zbyt wąskimi przebiegami.
 - **Nowe moduły pisz przez skill `jarvis-module`** (`.claude/skills/jarvis-module/`), zaczynając od `make new-module`.
 - **Schemat bazy tylko przez migracje.** Brak `create_all`. Po zmianie modeli `make migration`, plik z
   `core/migrations/versions/` idzie do commita. Test `test_models_and_migrations_agree` pilnuje tego.
