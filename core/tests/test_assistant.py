@@ -244,7 +244,8 @@ def test_several_things_in_one_message_are_separate_confirmations(authed, model)
     calls = send(authed, "jutro 9 dentysta i kup 2 mleka")["messages"][-1]["calls"]
     assert [c["state"] for c in calls] == ["pending", "pending"]
     assert [c["action"] for c in calls] == ["calendar.create_event", "shopping.add_item"]
-    assert "tz" not in calls[0]["input"] and "tz" not in calls[1]["input"]  # those actions have no zone field
+    assert calls[0]["input"]["tz"] == "Europe/Warsaw"  # the event can repeat, so it got the user's zone like a task
+    assert "tz" not in calls[1]["input"]  # shopping has no zone field
 
 
 def test_prompt_explains_how_to_pick_the_tool_for_adding(authed, model):

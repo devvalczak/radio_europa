@@ -235,10 +235,11 @@ def _parse(text: str, tz: ZoneInfo, now: datetime, kind: str | None, kinds: dict
                 return _result("shopping", s.group("name").strip().capitalize(), None, False, False, found, raw, int(s.group("q")), kinds=kinds)
             return _result("shopping", raw.capitalize(), None, False, False, found, raw, kinds=kinds)
 
-    timed = due is not None and not all_day and relative is None and not repeat and "event" in kinds  # no calendar loaded: a task
+    # a sentence with a clock time is an event, repeating or not ("co tydzień w środę o 18 siłownia"); without a time a repeat is a task
+    timed = due is not None and not all_day and relative is None and "event" in kinds  # no calendar loaded: a task
     chosen = forced or ("event" if timed else "task")
     return _result(chosen, title or text.strip(), due, all_day, important, found, raw,
-                   repeat=repeat if chosen == "task" else None, tz=tz.key, priority=priority, duration=duration, kinds=kinds)
+                   repeat=repeat if chosen in ("task", "event") else None, tz=tz.key, priority=priority, duration=duration, kinds=kinds)
 
 
 def _result(kind: str, title: str, due: datetime | None, all_day: bool, important: bool, found: list[str], raw: str,

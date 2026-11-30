@@ -25,7 +25,21 @@ class Event(Base):
     remote_ics: Mapped[str] = mapped_column(Text, default="")  # the resource as fetched: edits keep unknown properties
     recurring: Mapped[bool] = mapped_column(Boolean, default=False)  # an instance of a repeating event: read-only here
     dirty: Mapped[bool] = mapped_column(Boolean, default=False)  # changed here, waiting to be sent to the server
+    # --- a repeating event made in Jarvis: stored once (start/end are the first occurrence) and expanded when read
+    # (core/app/recurrence.py). `repeat_tz`: the zone whose wall clock it repeats on. `exdates`: occurrence starts that
+    # were deleted or edited on their own (ISO, comma-separated). `reminded_for`: the occurrence the last reminder was for.
+    repeat: Mapped[str | None] = mapped_column(String(10), default=None)
+    repeat_tz: Mapped[str | None] = mapped_column(String(64), default=None)
+    exdates: Mapped[str] = mapped_column(Text, default="", server_default="")
+    reminded_for: Mapped[datetime | None] = mapped_column(DateTime, default=None)
     source: Mapped["CalendarSource | None"] = relationship(lazy="selectin")
+
+    @property
+    def excluded(self) -> set[datetime]:
+        return {datetime.fromisoformat(x) for x in self.exdates.split(",") if x}
+
+    def exclude(self, occurrence: datetime) -> None:
+        self.exdates = ",".join(sorted({*(x for x in self.exdates.split(",") if x), occurrence.isoformat()}))
 
     @property
     def read_only(self) -> bool:

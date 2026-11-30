@@ -93,11 +93,13 @@ def test_event_without_a_date_is_flagged_not_invented(authed, model):
     assert out["problem"] == "no_date" and out["due"] is None
 
 
-def test_repeat_only_for_tasks_with_a_date():
+def test_repeat_needs_a_date_and_only_tasks_and_events_repeat():
     r = capture_ai.build({"kind": "task", "title": "x", "repeat": "daily"}, WAW, KINDS)
     assert r["repeat"] is None  # no date, so nothing to repeat from
     r = capture_ai.build({"kind": "event", "title": "x", "repeat": "daily", "due": "2026-12-02T09:00:00+01:00"}, WAW, KINDS)
-    assert r["repeat"] is None
+    assert r["repeat"] == "daily" and r["input"]["repeat"] == "daily" and r["input"]["tz"] == "Europe/Warsaw"  # a repeating event
+    r = capture_ai.build({"kind": "note", "title": "x", "repeat": "daily", "due": "2026-12-02T09:00:00+01:00"}, WAW, KINDS)
+    assert r["repeat"] is None  # a note does not repeat
 
 
 def test_provider_errors_and_no_ai(authed, model):
