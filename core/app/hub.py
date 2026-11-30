@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from .db import SessionLocal
 from .models import AuditLog
-from . import links
+from . import ai_uses, links
 from .sdk import AUTO_FIELDS, Ctx, Module, WidgetOpts
 
 log = logging.getLogger("jarvis.hub")
@@ -57,6 +57,8 @@ class Hub:
         for model in getattr(self, "_item_models", []):  # only what this hub registered, other hubs (tests) keep theirs
             links.ITEM_MODELS.pop(model, None)
         self._item_models: list[type] = []
+        ai_uses.forget(getattr(self, "_ai_keys", []))  # same: only the functions this hub declared
+        self._ai_keys: list[str] = []
         self.modules: list[dict] = []  # status entries for every module found, ok or not
         self.manifests: dict[str, dict] = {}
         self.actions: dict[str, ActionDef] = {}
@@ -146,6 +148,7 @@ class Hub:
                 raise ValueError(msg)
             log.warning("module %s: %s", mid, msg)
         self._check_accepts(manifest, module, actions)
+        self._check_ai(manifest, module)
         gated = bool(manifest.get("assistant", {}).get("gated"))
         if gated and module.assistant_gate is None:
             raise ValueError("assistant.gated needs @module.assistant_access in code")
@@ -154,6 +157,18 @@ class Hub:
             if self.strict_integration:
                 raise ValueError(msg)
             log.warning("module %s: %s", mid, msg)
+
+    def _check_ai(self, manifest: dict, module: Module) -> None:
+        """Functions of the AI settings declared in `ai`: keys unique across the app and not the core's own; a module that
+        calls ctx.ai needs the permission (the SDK enforces it, this makes the omission visible at load time)."""
+        keys = [a["key"] for a in manifest.get("ai", [])]
+        if len(set(keys)) != len(keys):
+            raise ValueError("ai keys must be unique")
+        taken = {u.key for u in ai_uses.CORE_USES} | {a["key"] for mid, m in self.manifests.items() if mid != manifest["id"] for a in m.get("ai", [])}
+        if clash := set(keys) & taken:
+            raise ValueError(f"ai keys already used: {sorted(clash)}")
+        if keys and "ai.complete" not in manifest.get("permissions", []):
+            raise ValueError("`ai` needs the 'ai.complete' permission")
 
     def _check_accepts(self, manifest: dict, module: Module, actions: dict[str, dict]) -> None:
         """`accepts` ("Utwórz z…") and `capture` ("Dodaj zdaniem") only point at things that exist, never at an action
@@ -209,6 +224,10 @@ class Hub:
         if module.item_model is not None:
             links.ITEM_MODELS[module.item_model] = mid
             self._item_models.append(module.item_model)
+        uses = [ai_uses.Use(a["key"], a["label"], a["description"], a.get("private", False), a.get("needs_tools", False), a.get("order", 100))
+                for a in manifest.get("ai", [])]
+        ai_uses.declare(uses)
+        self._ai_keys += [u.key for u in uses]
         if module.reminder_hook:
             self.reminder_hooks.append((mid, module.reminder_hook))
         if module.assistant_gate:

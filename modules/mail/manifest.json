@@ -2,7 +2,7 @@
   "contract": 1,
   "id": "mail",
   "name": "Poczta",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Podgląd skrzynek e-mail przez IMAP (tylko odczyt), licznik nieprzeczytanych, powiadomienia push i streszczenia AI.",
   "permissions": [
     "push.send",
@@ -85,6 +85,15 @@
     {
       "id": "sync",
       "every": 300
+    }
+  ],
+  "ai": [
+    {
+      "key": "mail",
+      "label": "Streszczenia poczty",
+      "description": "Streszcza nieprzeczytane wiadomości. To dane prywatne: najlepiej lokalny model.",
+      "private": true,
+      "order": 50
     }
   ]
 }

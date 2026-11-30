@@ -391,3 +391,46 @@ def test_alarm_actions_are_named_for_the_assistant_card(authed):
     items = {i["module"]: i for i in authed.get("/api/hub/registry").json()["items"]}
     assert items["alarms"]["actions"] == {"create": "create", "update": "set_enabled", "id_field": "id"}
     assert items["calendar"]["actions"]["delete"] == "delete_event" and items["calendar"]["actions"]["id_field"] == "id"
+
+
+# --- AI functions declared by modules (manifest `ai`) ---------------------------------------------------------------------
+def test_ai_functions_are_the_core_ones_plus_what_modules_declare(authed):
+    from app.ai_uses import BY_KEY, USES
+
+    assert [u.key for u in USES] == ["assistant", "capture", "autofill", "news", "mail", "test"]  # the order the settings always had
+    assert BY_KEY["assistant"].needs_tools and BY_KEY["mail"].private and not BY_KEY["news"].private
+    out = authed.get("/api/system/ai").json()
+    assert [u["key"] for u in out["uses"]] == [u.key for u in USES]
+
+
+def test_ai_declaration_rules():
+    entry = {"key": "summaries", "label": "Streszczenia", "description": "x"}
+    with pytest.raises(ValueError, match="ai.complete"):
+        make({"ai": [entry]})
+    with pytest.raises(ValueError, match="already used"):
+        make({"permissions": ["ai.complete"], "ai": [{**entry, "key": "capture"}]})  # the core's own function
+    with pytest.raises(ValueError, match="unique"):
+        make({"permissions": ["ai.complete"], "ai": [entry, entry]})
+    other = Hub()
+    other.manifests["x"] = {**BASE, "id": "x", "ai": [entry]}
+    module = Module()
+    with pytest.raises(ValueError, match="already used"):
+        other.register(validate_manifest({**BASE, "permissions": ["ai.complete"], "ai": [entry]}, "demo"), module)
+
+
+def test_a_module_can_add_a_function_and_a_reset_takes_only_its_own_back():
+    from app import ai_uses
+
+    hub = make({"permissions": ["ai.complete"], "ai": [{"key": "digest", "label": "Streszczenia", "description": "x", "order": 45}]})
+    assert "digest" in ai_uses.BY_KEY and [u.key for u in ai_uses.USES].index("digest") > [u.key for u in ai_uses.USES].index("news")
+    Hub()  # another hub (as the tests build them) must not take it away
+    assert "digest" in ai_uses.BY_KEY
+    hub.reset()
+    assert "digest" not in ai_uses.BY_KEY and "capture" in ai_uses.BY_KEY
+
+
+def test_ai_schema_rejects():
+    base = {"key": "digest", "label": "L", "description": "d"}
+    for bad in ({"key": "Bad Key"}, {"label": ""}, {"surprise": 1}, {"order": -1}):
+        with pytest.raises(ManifestError):
+            validate_manifest({**BASE, "ai": [{**base, **bad}]}, "demo")

@@ -2,7 +2,7 @@
   "contract": 1,
   "id": "assistant",
   "name": "Asystent",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Rozmowa z AI, które czyta dane z aplikacji (kalendarz, notatki, zakupy…) i po Twoim potwierdzeniu wprowadza zmiany.",
   "permissions": [
     "ai.complete",
@@ -19,6 +19,15 @@
       "default": "2x2",
       "refresh": 0,
       "description": "Rozmowa z asystentem bezpośrednio na pulpicie; zmiany danych wymagają Twojego potwierdzenia."
+    }
+  ],
+  "ai": [
+    {
+      "key": "assistant",
+      "label": "Asystent (czat i plan dnia)",
+      "description": "Rozmowa, planowanie, dodawanie i zmiana wpisów. Model musi umieć wywoływać narzędzia.",
+      "needs_tools": true,
+      "order": 10
     }
   ]
 }

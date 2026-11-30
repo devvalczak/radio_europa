@@ -2,7 +2,7 @@
   "contract": 1,
   "id": "news",
   "name": "Newsy",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Nagłówki z wybranych źródeł RSS i codzienne streszczenie najważniejszych wiadomości przez AI.",
   "permissions": [
     "ai.complete"
@@ -73,6 +73,14 @@
     {
       "id": "digest",
       "every": 21600
+    }
+  ],
+  "ai": [
+    {
+      "key": "news",
+      "label": "Streszczenia newsów",
+      "description": "Zbiorcze streszczenie nagłówków z kanałów RSS.",
+      "order": 40
     }
   ]
 }
