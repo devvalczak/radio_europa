@@ -14,7 +14,7 @@ Stan na koniec ostatniej sesji. Czytaj razem z `CLAUDE.md` (zasady, komendy, pu�
   Instrukcje: `docs/URUCHOMIENIE.md` (punkty 1–10 produkcja, 11 dev).
 - Backend: 522 testy (`make test`), frontend: `cd frontend && npm run build`, E2E `frontend/scripts/e2e-smoke.mjs` (konto → pulpit → kopia → Diagnostyka →
   powiązanie zadania z notatką → zadanie w kalendarzu). Ostatnia migracja: `0017_mail_ids_never_reused` (0014 linki i tagi, 0015 priorytet i czas zadań, 0016 połączenia AI,
-  0017 AUTOINCREMENT dla `mail_messages`). **Gałąź `claude/personal-dashboard-app-nted7h` ma o jedną sesję więcej niż `main`** (integracja przez manifest, sekcja 4a); do `main` na prośbę.
+  0017 AUTOINCREMENT dla `mail_messages`). Integracja przez manifest (sekcja 4a) jest scalona do `main` (na prośbę użytkownika); gałąź robocza i `main` są zgodne.
 - **Wygoda codziennego użycia (wcześniejsza sesja):**
   - **Ekran „Dziś”** (`frontend/src/Today.tsx`, `#/today`): zadania (dziś + po terminie, odhaczanie z „Cofnij”), wydarzenia, pogoda, poczta,
     zakupy; sekcje ładują się niezależnie przez akcje tylko-do-odczytu hubu. **Teraz ekranem startowym jest Pulpit** (kafelek „Dzisiaj”),

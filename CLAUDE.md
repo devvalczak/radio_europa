@@ -233,11 +233,11 @@ automatyczne kopie zapasowe (+ lustro, pobranie ze świeżym 2FA, `make restore`
 build, E2E), zadania z terminami, poranny brief (push), wyszukiwanie we wszystkim (Ctrl+K), kalendarze zewnętrzne (CalDAV w obie
 strony, iCal/Google do odczytu). ekran „Dziś”, szybkie dodawanie zdaniem (parser PL `core/app/capture.py`, skróty PWA i udostępnianie), powiadomienia z przyciskami (Zrobione/Drzemka), zadania cykliczne, asystent dodający wpisy z rozmowy, AI jako zapasowy parser zdań. ~522 testy backendu. Ostatnia migracja: `0017_mail_ids_never_reused`.
 
-Ostatnia sesja (na gałęzi `claude/personal-dashboard-app-nted7h`, jeszcze nie w `main`): **pełna integracja modułów przez manifest** (`items`, `accepts`, `capture`,
+Ostatnia sesja (scalona do `main`): **pełna integracja modułów przez manifest** (`items`, `accepts`, `capture`,
 `assistant`, `ai`, `brief`, `nav`, rejestr `/api/hub/registry`, jedna ścieżka usuwania i jedna bramka AI, zdarzenia z tras REST, trwałe id maili, alarmy i newsy w powiązaniach);
 patrz `docs/MODULE_CONTRACT.md` → „Integracja z resztą aplikacji” i `docs/HANDOFF.md`.
 
-Zrobione w poprzednich sesjach (scalone do `main`): **UX Pulpitu i telefonu, spójność i integracja modułów** (powiązania, tagi, oś czasu, „Utwórz z…”), **priorytety i czas zadań,
+Zrobione we wcześniejszych sesjach (też w `main`): **UX Pulpitu i telefonu, spójność i integracja modułów** (powiązania, tagi, oś czasu, „Utwórz z…”), **priorytety i czas zadań,
 AI w istniejących miejscach** (autofill, „Zaplanuj dzień”, edycja przez asystenta) i **Ustawienia → AI** (połączenia, model per funkcja); patrz wyżej i `docs/HANDOFF.md`. Opinie z używania i Diagnostyka dopiero, gdy użytkownik uruchomi aplikację
 (jeszcze nie uruchomił; nie zgaduj wyników). Zmieniając sposób uruchamiania (Makefile, compose, `.env`), aktualizuj też
 `docs/URUCHOMIENIE.md`.
