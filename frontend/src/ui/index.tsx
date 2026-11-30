@@ -85,6 +85,21 @@ export const Tabs = <T extends string>({ value, onChange, items, label }: {
   </RTabs.Root>
 );
 
+export type Status = "ok" | "warn" | "error" | "info" | "skip";
+const STATUS_PATH: Record<Status, string> = {
+  ok: "M3.5 8.5l3 3 6-6.5", warn: "M8 3.5v5.5M8 12v.5", error: "M4.5 4.5l7 7M11.5 4.5l-7 7", info: "M8 7v5M8 4v.5", skip: "M4 8h8",
+};
+/** Round status mark (ok / warn / error / info / skip): an SVG icon, centred exactly (text glyphs ✓ ! ✕ have uneven side bearings
+ *  in fonts). Colours come from theme tokens. Pass `label` when the mark carries meaning alone (screen readers); without it the
+ *  mark is decorative. size: sm 20 px (lists, summaries), md 22 px (toasts). */
+export const StatusMark = ({ status, label, size = "sm" }: { status: Status; label?: string; size?: "sm" | "md" }) => (
+  <span className={`ui-status ui-status--${status} ui-status--${size}`} role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={STATUS_PATH[status]} />
+    </svg>
+  </span>
+);
+
 /** On/off setting with a visible label (use for persisted settings; checkboxes stay for filters). */
 export const Switch = ({ checked, onChange, label, disabled }: {
   checked: boolean; onChange: (v: boolean) => void; label: ReactNode; disabled?: boolean;
@@ -192,7 +207,7 @@ export function Toaster() {
       {items.map((t) => (
         <RToast.Root key={t.id} className={`ui-toast card tone-${t.tone}`} duration={t.tone === "error" ? 8000 : t.action ? 6000 : 3500}
           onOpenChange={(o) => !o && drop(t.id)}>
-          <span className="ui-toast-mark" aria-hidden>{t.tone === "error" ? "!" : t.tone === "info" ? "i" : "✓"}</span>
+          <StatusMark status={t.tone === "error" ? "warn" : t.tone === "info" ? "info" : "ok"} size="md" />
           <RToast.Title className="grow">{t.text}</RToast.Title>
           {t.action && (
             <RToast.Action asChild altText={t.action.label}>

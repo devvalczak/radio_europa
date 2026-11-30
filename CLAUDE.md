@@ -66,7 +66,7 @@ używają SQLite w pamięci i uruchamiają prawdziwe migracje Alembic.
   Motywy zmieniają nie tylko kolory, ale i kształt UI (fonty nagłówków, przyciski `soft/outline/pill/bracket/notched`, karty,
   menu, nagłówki stron) — dlatego moduły nie stylizują przycisków/kart/nagłówków same, tylko używają `PageTitle`, `Card`, `Button`.
   Tylko tokeny motywu (`var(--…)`), zero zakodowanych kolorów/fontów; interaktywne elementy z `@jarvis/ui` (Radix pod spodem:
-  `Tabs`, `Switch`, `Dialog`), moduły nie importują `@radix-ui/*`. Szczegóły, walidator kontrastu i zrzuty
+  `Tabs`, `Switch`, `Dialog`), moduły nie importują `@radix-ui/*`. Znaki statusu (ok/ostrzeżenie/błąd/info) tylko przez `StatusMark` z `@jarvis/ui` — nie znakami tekstowymi ✓ ! ✕ (nie leżą pośrodku kółka); nowy powtarzalny element UI od razu jako komponent w `@jarvis/ui`, nie klasa CSS w jednej stronie. Szczegóły, walidator kontrastu i zrzuty
   (`frontend/scripts/theme-shots.mjs`): **skill `jarvis-design`**. Plugin Claude Code `frontend-design` (jeśli włączony)
   służy do pomysłów, ale reguły `jarvis-design` mają pierwszeństwo. Nowy motyw musi przejść `npm run check:themes` (część buildu).
 - **Pulpit ma być zrozumiały bez instrukcji:** widget ma `description`, sensowne `views`, treść zależną od rozmiaru (`WidgetOpts`)

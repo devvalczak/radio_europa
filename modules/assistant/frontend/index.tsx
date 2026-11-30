@@ -1,5 +1,5 @@
 import { api as hubApi, ApiError, clearHashParams, createT, itemType, moduleApi, ModuleDef, notifyChanged, useHashParam, useRegistry } from "@jarvis/sdk";
-import { Button, Card, ErrorText, Muted, PageTitle, Row, confirmDialog, toast } from "@jarvis/ui";
+import { Button, Card, ErrorText, Muted, PageTitle, Row, StatusMark, confirmDialog, toast } from "@jarvis/ui";
 import { KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 import pl from "../locales/pl.json";
 
@@ -82,9 +82,9 @@ function CallLine({ c, busy, decide }: { c: Call; busy: boolean; decide: (id: st
   const { title: itemTitle, idField } = useItemTitle(c.action, c.input ?? {}); // a hook: before any early return
   const what = `${c.module ?? "?"}: ${short(c.description)}`;
   if (c.state !== "pending") {
-    const mark = { done: "✓", auto: "✓", rejected: "✕", failed: "!" }[c.state];
+    const mark = { done: "ok", auto: "ok", rejected: "error", failed: "warn" }[c.state] as "ok" | "error" | "warn";
     const label = c.state === "done" && c.readonly ? t("state.auto") : t(`state.${c.state}`);
-    return <div className={`chat-tool st-${c.state}`}>{mark} {label} — {what}</div>;
+    return <div className={`chat-tool st-${c.state}`}><StatusMark status={mark} /><span>{label} — {what}</span></div>;
   }
   const input = c.input ?? {};
   const allDay = input.all_day === true;

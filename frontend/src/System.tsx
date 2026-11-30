@@ -1,5 +1,5 @@
 import { api, ApiError } from "@jarvis/sdk";
-import { Button, Card, ErrorText, Muted, PageTitle, Row, Tabs } from "@jarvis/ui";
+import { Button, Card, ErrorText, Muted, PageTitle, Row, StatusMark, Tabs } from "@jarvis/ui";
 import { useCallback, useEffect, useState } from "react";
 import { errorText, t } from "./i18n";
 
@@ -115,7 +115,7 @@ function Audit() {
       <ul className="log-list">
         {p.rows.map((r) => (
           <li key={r.id} className={r.ok ? "" : "lvl-ERROR"}>
-            <div className="log-head"><time>{when(r.ts)}</time> <b>{r.action}</b> <span className="muted">{r.actor}</span> {r.ok ? "✓" : "✗"}</div>
+            <div className="log-head"><time>{when(r.ts)}</time> <b>{r.action}</b> <span className="muted">{r.actor}</span> <StatusMark status={r.ok ? "ok" : "error"} label={r.ok ? "udane" : "nieudane"} /></div>
             {r.error && <div className="log-msg">{r.error}</div>}
             {r.input && r.input !== "{}" && r.input !== "null" && <details><summary>{t.sys.input}</summary><pre>{r.input}</pre></details>}
           </li>
