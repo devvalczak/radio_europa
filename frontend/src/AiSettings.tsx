@@ -2,6 +2,7 @@ import { api, ApiError } from "@jarvis/sdk";
 import { Button, confirmDialog, Dialog, ErrorText, Field, Muted, Skeleton, Switch, Tag, toast } from "@jarvis/ui";
 import { useCallback, useEffect, useState } from "react";
 import { errorText } from "./i18n";
+import { LocalModels } from "./LocalModels";
 
 // Ustawienia → AI: saved connections (provider + model + key + address), which function of the app uses which one,
 // a spare connection for limits, "only local" for private data, a test button and the provider's model list.
@@ -164,6 +165,7 @@ export function AiSettings() {
 
   return (
     <>
+      <LocalModels onChange={load} />
       <section className="card stack" aria-labelledby="ai-conns">
         <header className="row between">
           <h2 id="ai-conns">Połączenia AI</h2>
@@ -305,7 +307,7 @@ export function AiSettings() {
               <summary>Zaawansowane</summary>
               <div className="stack">
                 <Field label="Adres serwera (puste = oficjalny adres dostawcy)">
-                  <input value={draft.base_url} maxLength={300} placeholder={provider?.id === "openai" ? "np. http://host.docker.internal:11434/v1 (Ollama)" : provider?.default_url}
+                  <input value={draft.base_url} maxLength={300} placeholder={provider?.id === "openai" ? "np. http://ollama.internal:11434/v1 (Ollama)" : provider?.default_url}
                     onChange={(e) => setDraft({ ...draft, base_url: e.target.value })} />
                 </Field>
                 <Field label="Gdzie działa model">

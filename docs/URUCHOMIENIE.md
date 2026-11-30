@@ -97,6 +97,21 @@ make logs        # logi; w aplikacji: Dziennik
 make backup      # kopia bazy teraz (oprócz automatycznej co 24 h)
 ```
 
+### Lokalny model AI (Ollama)
+
+```bash
+make up-ai       # to samo co make up + kontener Ollamy (modele w ./data/ollama)
+make dev-ai      # w trybie deweloperskim (modele w wolumenie Dockera `ollama`)
+```
+
+Potem **Ustawienia → AI → Modele lokalne**: pobierz model z listy (albo wpisz dowolną nazwę z ollama.com/library), wybierz
+„Aktywny model” — przełączenie to jedno kliknięcie, a model, którego nie używasz, można usunąć z dysku. Serwer sam tworzy
+połączenie „Ollama (lokalny)” (bez klucza, znacznik „lokalne”, więc działa też „Tylko lokalnie” dla poczty). Na laptopie
+≤ 8 GB RAM bez GPU wybieraj modele 1–4B; w pamięci jest jeden model naraz i zwalnia się po 5 minutach (`OLLAMA_KEEP_ALIVE`).
+Terminal zamiast aplikacji: `make ai-pull m=qwen2.5:3b`. Ollama z hosta (np. na Macu z Metal, dużo szybsza niż w Dockerze):
+zainstaluj ją, ustaw `JARVIS_OLLAMA_URL=http://host.docker.internal:11434` w `.env` / `.env.dev`; bez Dockera (`make dev-local`)
+domyślny adres to `http://localhost:11434`.
+
 Docker uruchamia Jarvisa ponownie po restarcie laptopa (`restart: unless-stopped`), o ile usługa Docker startuje z systemem
 (`sudo systemctl enable docker`).
 
@@ -121,7 +136,7 @@ mkdir -p emma-pages && docker compose run --rm -v "$PWD/scripts:/srv/scripts:ro"
 ```
 Dalej: IMAP/Gmail, push na telefonie, konsola SSH do własnego laptopa
 (`sudo apt install openssh-server`, adres `host.docker.internal`), tunel Cloudflare, CalDAV (iCloud/Nextcloud/Fastmail),
-tajny adres iCal Google, Gemini (połączenie w Ustawieniach → AI albo `JARVIS_AI_PROVIDER=gemini` w `.env`).
+tajny adres iCal Google, lokalny model Ollama (pobranie, przełączanie, czas odpowiedzi, „Sprawdź narzędzia”), Gemini (połączenie w Ustawieniach → AI albo `JARVIS_AI_PROVIDER=gemini` w `.env`).
 
 ## 10. Gdy coś nie działa
 

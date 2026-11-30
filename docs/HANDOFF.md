@@ -112,6 +112,9 @@ Po analizie kodu i przejściu przez uruchomioną aplikację (desktop + telefon) 
   (assistant, capture, autofill, news, mail, test), zapasowe przy limicie/awarii (nie przy złym kluczu), „tylko lokalnie” (domyślnie wyłączone także dla poczty, bo
   zgoda `allow_ai` już obowiązuje; ustawienia zalecają włączenie), dzienny limit wywołań i licznik, test połączenia i narzędzi, lista modeli od dostawcy, zmiana klucza/adresu po
   świeżym 2FA/haśle (`system_api.require_second_factor`). Sprawdzone na atrapie zgodnej z OpenAI (UI + backend), **nie** na prawdziwym dostawcy.
+- **Modele lokalne (Ollama):** usługa `ollama` w obu compose'ach (profil `local-ai`, `make up-ai` / `make dev-ai`), Ustawienia → AI → Modele lokalne (pobranie z postępem,
+  szybkie przełączenie, usunięcie; `core/app/ai_local.py`, `LocalModels.tsx`). Sprawdzone tylko na atrapie serwera Ollamy; do zweryfikowania na prawdziwej maszynie: pobranie
+  modelu, czas odpowiedzi na ≤ 8 GB RAM, „Sprawdź narzędzia” dla wybranych modeli, katalog `CATALOG` w `ai_local.py` (nazwy i rozmiary z pamięci).
 - **Jak sprawdzić AI na Macu:** `make encryption-key` (jeśli `.env` go nie ma), `make dev`, Ustawienia → AI → „Dodaj połączenie” (np. Gemini z kluczem z AI Studio), „Pobierz listę
   modeli”, „Sprawdź połączenie” i „Sprawdź narzędzia”; potem czat asystenta, „Zaplanuj dzień” w kafelku „Dzisiaj”, dodanie zadania (uzupełnianie priorytetu i czasu). Wyniki
   wklej w kolejnej sesji; prompty planu dnia i uzupełniania są założeniami, nie sprawdzonymi u żywego modelu.

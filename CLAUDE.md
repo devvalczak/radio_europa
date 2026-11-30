@@ -94,7 +94,9 @@ Ekran startowy to Pulpit (kafelek „Dzisiaj” w `modules/brief`), pasek kart n
 - AI przez `ctx.ai(...)` (uprawnienie `ai.complete`; `use=` = funkcja, domyślnie id modułu). **Wybór modelu w Ustawieniach → AI**: połączenia (dostawca
   + model + klucz + adres, klucz szyfrowany `app.crypto`, zmiana klucza/adresu po świeżym 2FA/haśle), model domyślny, osobny model per funkcja
   (funkcje deklarują moduły w manifeście `ai`, w rdzeniu zostają `capture` i `test`: `core/app/ai_uses.py`), zapasowe przy limicie, „tylko lokalnie” (poczta), dzienny limit wywołań,
-  test połączenia/narzędzi i lista modeli. Kod: `core/app/ai.py` (`resolve`/`run`), `core/app/ai_settings.py` (trasy `/api/system/ai/*`, nie akcje hubu),
+  test połączenia/narzędzi i lista modeli. **Modele lokalne** (Ollama jako usługa compose w profilu `local-ai`: `make up-ai` / `make dev-ai`, alias `ollama.internal`,
+  adres w `JARVIS_OLLAMA_URL`): `core/app/ai_local.py` (trasy `/api/system/ai/local`: lista, pobieranie z postępem, usuwanie, przełączenie modelu = pole `model`
+  połączenia „Ollama (lokalny)” tworzonego przy pierwszym użyciu), UI `frontend/src/LocalModels.tsx`; **nieweryfikowane na żywo** (atrapa serwera w `core/tests/test_ai_local.py`). Kod: `core/app/ai.py` (`resolve`/`run`), `core/app/ai_settings.py` (trasy `/api/system/ai/*`, nie akcje hubu),
   `frontend/src/AiSettings.tsx`. `.env` (`JARVIS_AI_*`) zostaje jako połączenie „z pliku .env”. Bez żadnego połączenia moduły
   mają działać bez AI. Łap `AIError` i pokazuj `exc.user_message()`; `exc.code == "rate_limited"` → 429, bez ponawiania w pętli.
   Wysyłanie prywatnych danych (np. poczty) do AI wymaga zgody użytkownika zapisanej trasą HTTP modułu, nie akcją hubu.

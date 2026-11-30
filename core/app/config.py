@@ -35,6 +35,8 @@ class Settings(BaseSettings):
     ai_model: str = ""
     ai_api_key: str = ""
     ai_base_url: str = ""
+    # Ollama managed from Ustawienia → AI → Modele lokalne (compose profile local-ai): e.g. http://ollama.internal:11434
+    ollama_url: str = ""
 
     # Shopping module (EMMA online store, scraped; no official API)
     emma_base_url: str = "https://emmamarket.pl"

@@ -3,7 +3,7 @@
 PYTHON ?= $(shell .venv/bin/python -c '' >/dev/null 2>&1 && echo "$(CURDIR)/.venv/bin/python" || echo python3)
 # development in Docker (docker-compose.dev.yml); files it creates in the checkout belong to you
 DEV = DEV_UID=$$(id -u) DEV_GID=$$(id -g) docker compose -f docker-compose.dev.yml
-.PHONY: encryption-key init up down logs build up-tunnel up-quick quick-url test migration new-module backup restore
+.PHONY: up-ai ai-pull dev-ai encryption-key init up down logs build up-tunnel up-quick quick-url test migration new-module backup restore
 .PHONY: dev-init dev dev-down dev-logs dev-test dev-build dev-migration dev-sh dev-local-init dev-local
 
 init: ## create .env with fresh secrets (never overwrites an existing .env)
@@ -19,6 +19,13 @@ init: ## create .env with fresh secrets (never overwrites an existing .env)
 up: ## start locally on http://localhost:8080
 	docker compose up -d --build
 
+up-ai: ## start + local AI model (Ollama); pick the model in Ustawienia → AI → Modele lokalne
+	docker compose --profile local-ai up -d --build
+
+ai-pull: ## download a model from the terminal: make ai-pull m=qwen2.5:3b (the same can be done in the app)
+	@test -n "$(m)" || (echo 'usage: make ai-pull m=qwen2.5:3b' && exit 1)
+	docker compose --profile local-ai exec ollama ollama pull $(m)
+
 up-tunnel: ## start + named Cloudflare tunnel
 	docker compose --profile tunnel up -d --build
 
@@ -29,7 +36,7 @@ quick-url:
 	@docker compose logs cloudflared-quick 2>&1 | grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' | tail -1
 
 down:
-	docker compose --profile tunnel --profile quick down
+	docker compose --profile tunnel --profile quick --profile local-ai down
 
 logs:
 	docker compose logs -f --tail=100
@@ -72,8 +79,11 @@ dev-init: ## optional: build the dev image and create .env.dev (prints the first
 dev: ## backend + Vite in Docker, reload on save; open http://localhost:5173 (Ctrl+C stops)
 	$(DEV) up --build
 
+dev-ai: ## `make dev` + local AI model (Ollama in a container); pick the model in Ustawienia → AI → Modele lokalne
+	$(DEV) --profile local-ai up --build
+
 dev-down: ## stop the dev containers (data in ./data-dev stays)
-	$(DEV) down
+	$(DEV) --profile local-ai down
 
 dev-logs:
 	$(DEV) logs -f --tail=100

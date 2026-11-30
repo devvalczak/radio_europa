@@ -16,6 +16,8 @@ x-dev: &dev
     HOST: 0.0.0.0
     WATCHFILES_FORCE_POLLING: "true"  # file events are unreliable on Docker Desktop mounts; polling always works
     CHOKIDAR_USEPOLLING: "true"
+    # Ustawienia → AI → Modele lokalne; działa po `make dev-ai` (albo wskaż Ollamę na hoście: http://host.docker.internal:11434)
+    JARVIS_OLLAMA_URL: ${JARVIS_OLLAMA_URL:-http://ollama.internal:11434}
 
 services:
   api:
@@ -33,6 +35,20 @@ services:
       - "127.0.0.1:5173:5173"
     depends_on: [api]
 
+  # Lokalny model AI w kontenerze: `make dev-ai` (Ustawienia → AI → Modele lokalne). Modele w wolumenie Dockera `ollama`.
+  # Na Macu bez GPU w Dockerze jest wolna; szybciej: Ollama zainstalowana na hoście (Metal) i JARVIS_OLLAMA_URL=http://host.docker.internal:11434.
+  ollama:
+    profiles: ["local-ai"]
+    image: ollama/ollama:latest
+    environment:
+      OLLAMA_MAX_LOADED_MODELS: "1"
+      OLLAMA_NUM_PARALLEL: "1"
+    volumes:
+      - ollama:/root/.ollama
+    networks:
+      default:
+        aliases: [ollama.internal]
+
   # VS Code "Reopen in Container" (.devcontainer): a shell with Python, Node, git and make; run `make dev-local` inside
   workspace:
     <<: *dev
@@ -42,3 +58,4 @@ services:
 
 volumes:
   node_modules:
+  ollama:

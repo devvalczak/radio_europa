@@ -8,6 +8,8 @@ PYTHON=${PYTHON:-python3}
 PYTHON="$PYTHON" sh dev/ensure-env.sh
 set -a; . ./.env.dev; set +a
 mkdir -p data-dev
+# Ollama: w kontenerze ustawia ją compose (ollama.internal); bez Dockera zakładamy Ollamę zainstalowaną na tym komputerze
+JARVIS_OLLAMA_URL=${JARVIS_OLLAMA_URL:-http://localhost:11434}; export JARVIS_OLLAMA_URL
 export JARVIS_DATABASE_URL="sqlite:///$ROOT/data-dev/jarvis.db" JARVIS_MODULES_DIR="$ROOT/modules" \
   JARVIS_LOG_DIR="$ROOT/data-dev/logs" JARVIS_BACKUP_DIR="$ROOT/data-dev/backups" JARVIS_COOKIE_SECURE=false \
   PYTHONPATH="$ROOT/core:$ROOT"
