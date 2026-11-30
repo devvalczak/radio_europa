@@ -187,8 +187,8 @@ export async function api<T = unknown>(path: string, opts: Opts = {}): Promise<T
 export const moduleApi = (id: string) => ({
   get: <T>(p = "", query?: Opts["query"]) => api<T>(`/m/${id}${p}`, { query }),
   post: <T>(p: string, body: unknown) => api<T>(`/m/${id}${p}`, { method: "POST", body }),
-  put: <T>(p: string, body: unknown) => api<T>(`/m/${id}${p}`, { method: "PUT", body }),
-  del: (p: string) => api<void>(`/m/${id}${p}`, { method: "DELETE" }),
+  put: <T>(p: string, body: unknown, query?: Opts["query"]) => api<T>(`/m/${id}${p}`, { method: "PUT", body, query }),
+  del: (p: string, query?: Opts["query"]) => api<void>(`/m/${id}${p}`, { method: "DELETE", query }),
 });
 
 /** A parameter of the current hash route: "#/notes?id=5" -> hashParam("id") === "5". */

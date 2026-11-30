@@ -431,6 +431,8 @@ def _save(db: Session, event: Event, body: EventIn, occurrence: datetime | None 
         end = start + (to_utc_naive(body.end) - to_utc_naive(body.start))
     moved = sorted(_unwall(_wall(x, tz) + delta, tz).isoformat() for x in event.excluded)
     _apply(event, body)
+    if event.repeat:
+        event.repeat_tz = tz.key  # the series keeps the zone it repeats in, whatever zone the editor is in
     event.start, event.end = start, end
     event.exdates = ",".join(moved) if event.repeat else ""
     db.commit()

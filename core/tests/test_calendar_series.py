@@ -242,3 +242,16 @@ def test_listing_for_the_assistant_names_the_occurrence_so_it_can_be_edited(auth
     authed.post("/api/m/calendar", json={"title": "Blisko", "start": iso(now + timedelta(days=1)), "repeat": "weekly", "tz": WAW})
     items = [e for e in act(authed, "list_events", days=20).json()["result"] if e["title"] == "Blisko"]
     assert items and all(e["occurrence"] == e["start"] and e["repeat"] == "weekly" for e in items)
+
+
+def test_editing_a_series_from_another_zone_keeps_the_zone_it_repeats_in(authed):
+    from modules.calendar.backend.models import Event
+
+    ev = make_series(authed)
+    r = authed.put(f"/api/m/calendar/{ev['id']}", params={"occurrence": "2030-03-20T17:00:00Z", "scope": "series"},
+                   json={"title": "Siłownia", "start": "2030-03-20T17:00:00Z", "end": "2030-03-20T18:00:00Z",
+                         "repeat": "weekly", "tz": "America/New_York"})  # e.g. the browser is abroad
+    assert r.status_code == 200, r.text
+    with SessionLocal() as s:
+        assert s.get(Event, ev["id"]).repeat_tz == WAW
+    assert starts(listed(authed)) == ["2030-03-20T17:00:00Z", "2030-03-27T17:00:00Z", "2030-04-03T16:00:00Z"]  # still 18:00 Warsaw
