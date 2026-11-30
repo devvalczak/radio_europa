@@ -150,10 +150,10 @@ def test_registry_endpoint_lists_items(authed):
 
 def test_real_modules_declare_their_items(authed):
     items = {i["module"]: i for i in authed.get("/api/hub/registry").json()["items"]}
-    assert set(items) == {"notes", "tasks", "calendar", "alarms", "mail", "shopping"}
+    assert set(items) == {"notes", "tasks", "calendar", "alarms", "mail", "shopping", "news"}
     assert items["tasks"]["capabilities"] == ["search", "resolve", "agenda", "reminders"]
     assert items["tasks"]["autofill"] and items["tasks"]["actions"]["complete"] == "complete_task"
-    assert items["alarms"]["open"] == "highlight"
+    assert items["alarms"]["open"] == "edit" and items["news"]["open"] == "highlight"
     assert all(i["linkable"] for i in items.values())
     assert all(i["href"] == f"#/{i['module']}?id={{id}}" for i in items.values())
 

@@ -237,3 +237,44 @@ def test_bulk_delete_helpers_forget_links_and_tags(authed):
         sync.remove_source(s, src)
         tags = {(t.module, t.item_id) for t in s.query(EntityTag).all()}
     assert tags == {("mail", ids[1]), ("calendar", ids[3])}  # only the untouched items keep their tags
+
+
+# --- news articles can be linked and tagged (resolve + ref) -------------------------------------------------------
+def _article(title="Rząd zapowiada podwyżki", link="https://example.com/a"):
+    from datetime import datetime
+
+    from app import db
+    from modules.news.backend.models import Article, Feed
+
+    with db.SessionLocal() as s:
+        feed = Feed(url="https://example.com/rss", title="Portal")
+        s.add(feed)
+        s.flush()
+        art = Article(feed_id=feed.id, guid="g1", title=title, link=link, published=datetime(2026, 1, 1))
+        s.add(art)
+        s.commit()
+        return art.id, feed.id
+
+
+def test_news_search_has_a_ref_and_the_article_can_be_linked(authed):
+    art, _ = _article()
+    hit = next(g for g in authed.get("/api/hub/search", params={"q": "podwyżki"}).json() if g["module"] == "news")["items"][0]
+    assert hit["ref"] == f"news:{art}" and hit["href"] == "https://example.com/a"  # the palette still opens the article
+    n = _note(authed)
+    assert authed.post("/api/hub/links", json={"a": f"notes:{n}", "b": f"news:{art}"}).status_code == 200
+    rel = authed.get("/api/hub/links", params={"ref": f"notes:{n}"}).json()
+    assert [(x["ref"], x["title"], x["subtitle"]) for x in rel] == [(f"news:{art}", "Rząd zapowiada podwyżki", "Portal")]
+    authed.put("/api/hub/tags", json={"ref": f"news:{art}", "tags": ["polityka"]})
+    assert authed.get("/api/hub/tags/polityka/items").json()[0]["ref"] == f"news:{art}"
+
+
+def test_removing_a_feed_forgets_its_articles_links(authed):
+    art, feed = _article()
+    n = _note(authed)
+    authed.post("/api/hub/links", json={"a": f"notes:{n}", "b": f"news:{art}"})
+    assert authed.delete(f"/api/m/news/feeds/{feed}").status_code == 204
+    from app import db
+    from app.models import EntityLink
+
+    with db.SessionLocal() as s:
+        assert s.query(EntityLink).count() == 0

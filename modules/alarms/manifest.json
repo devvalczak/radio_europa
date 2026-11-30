@@ -2,7 +2,7 @@
   "contract": 1,
   "id": "alarms",
   "name": "Alarmy",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Alarmy jednorazowe i cykliczne wysyłane jako powiadomienia push.",
   "permissions": [
     "push.send"
@@ -46,7 +46,7 @@
         "agenda",
         "reminders"
       ],
-      "open": "highlight",
+      "open": "edit",
       "actions": {
         "create": "create"
       }

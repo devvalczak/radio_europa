@@ -2,10 +2,11 @@
   "contract": 1,
   "id": "tasks",
   "name": "Zadania",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Zadania z terminami, ważnością i przypomnieniem push.",
   "permissions": [
-    "push.send"
+    "push.send",
+    "ai.complete"
   ],
   "widgets": [
     {

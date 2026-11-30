@@ -2,7 +2,7 @@
   "contract": 1,
   "id": "news",
   "name": "Newsy",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Nagłówki z wybranych źródeł RSS i codzienne streszczenie najważniejszych wiadomości przez AI.",
   "permissions": [
     "ai.complete"
@@ -51,6 +51,18 @@
       "description": "Generuje nowe streszczenie wiadomości przez AI (kosztuje wywołanie modelu).",
       "confirm": true,
       "assistant": false
+    }
+  ],
+  "items": [
+    {
+      "type": "article",
+      "label": "Newsy",
+      "href": "#/news?id={id}",
+      "capabilities": [
+        "search",
+        "resolve"
+      ],
+      "open": "highlight"
     }
   ],
   "tasks": [

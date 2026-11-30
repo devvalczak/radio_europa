@@ -133,7 +133,7 @@ def snooze_alarm(alarm_id: int, body: SnoozeIn, db: Session = Depends(get_db)):
 
 
 def _ring(alarm: Alarm) -> Reminder:
-    return Reminder(title="⏰ " + (alarm.label or "Alarm"), body=alarm.time, url="/#/alarms", actions=[
+    return Reminder(title="⏰ " + (alarm.label or "Alarm"), body=alarm.time, url=f"/#/alarms?id={alarm.id}", actions=[
         {"id": "snooze", "title": "Drzemka 10 min", "url": f"/api/m/alarms/{alarm.id}/snooze", "body": {"minutes": 10}},
     ])
 
@@ -228,7 +228,7 @@ def _alarm_item(a: Alarm, now: datetime) -> ListItem:
 
 @module.search
 def search(ctx: Ctx, q: str, limit: int) -> list[ListItem]:
-    cond = text_match(q, Alarm.label, Alarm.time)
+    cond = text_match(q, Alarm.label, Alarm.time, tags=("alarms", Alarm.id))
     if cond is None:
         return []
     now = utcnow()

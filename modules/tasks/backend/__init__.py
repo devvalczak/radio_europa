@@ -351,7 +351,7 @@ def collect_reminders(db: Session, now: datetime) -> list[Reminder]:
 
 
 def _reminder(t: Task) -> Reminder:
-    return Reminder(title=f"Zadanie: {t.title}", body=t.notes[:140], url="/#/tasks", actions=[
+    return Reminder(title=f"Zadanie: {t.title}", body=t.notes[:140], url=f"/#/tasks?id={t.id}", actions=[
         {"id": "done", "title": "Zrobione", "url": f"/api/m/tasks/{t.id}/done", "body": {"done": True}},
         {"id": "snooze", "title": "Za 1 h", "url": f"/api/m/tasks/{t.id}/snooze", "body": {"minutes": 60}},
     ])

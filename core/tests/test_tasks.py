@@ -96,7 +96,9 @@ def test_reminders_fire_once_and_rearm(authed):
     add(authed, title="Bez", due=iso(now + timedelta(minutes=5)), remind_minutes=None)
     naive = now.replace(tzinfo=None)
     with SessionLocal() as db:
-        assert [r.title for r in collect_reminders(db, naive)] == ["Zadanie: Telefon"]
+        due = collect_reminders(db, naive)
+        assert [r.title for r in due] == ["Zadanie: Telefon"]
+        assert due[0].url == f"/#/tasks?id={t['id']}"  # tapping the notification opens that task
         assert collect_reminders(db, naive) == []
     authed.put(f"/api/m/tasks/{t['id']}", json={"title": "Telefon", "due": t["due"], "remind_minutes": 15})
     with SessionLocal() as db:

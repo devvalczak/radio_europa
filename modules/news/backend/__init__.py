@@ -18,6 +18,7 @@ MAX_FEEDS = 30
 
 router = APIRouter()
 module = Module(router=router)
+module.item(Article)
 
 
 def _feed_out(f: Feed) -> dict:
@@ -74,7 +75,7 @@ def delete_feed(feed_id: int, db: Session = Depends(get_db)):
     feed = db.get(Feed, feed_id)
     if feed is None:
         raise HTTPException(404, "feed_not_found")
-    db.query(Article).filter(Article.feed_id == feed_id).delete()
+    service.drop_articles(db, Article.feed_id == feed_id)
     db.delete(feed)
     db.commit()
 
@@ -215,7 +216,15 @@ def diag_fetch(ctx: Ctx) -> list[Check]:
 @module.search
 def search(ctx: Ctx, q: str, limit: int) -> list[ListItem]:
     """Article titles and snippets; the result opens the article itself (http(s) links only, else the module)."""
-    rows = ctx.db.scalars(select(Article).where(text_match(q, Article.title, Article.snippet))
+    rows = ctx.db.scalars(select(Article).where(text_match(q, Article.title, Article.snippet, tags=("news", Article.id)))
                           .order_by(Article.published.desc()).limit(limit)).all()
-    return [ListItem(title=a.title, time=iso_z(a.published),
+    return [ListItem(title=a.title, time=iso_z(a.published), ref=f"news:{a.id}",
                      href=a.link if (a.link or "").startswith("https://") else "#/news") for a in rows]
+
+
+@module.resolve
+def resolve(ctx: Ctx, ids: list[int]) -> dict[int, ListItem]:
+    """For "Powiązane" and tags: the article opens itself (its https link) or, without one, the news page."""
+    rows = ctx.db.execute(select(Article, Feed.title, Feed.url).join(Feed).where(Article.id.in_(ids))).all()
+    return {a.id: ListItem(title=a.title, subtitle=service.source_of(src, url), time=iso_z(a.published), ref=f"news:{a.id}",
+                           href=a.link if (a.link or "").startswith("https://") else f"#/news?id={a.id}") for a, src, url in rows}

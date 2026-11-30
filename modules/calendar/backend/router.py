@@ -383,7 +383,7 @@ def collect_reminders(db: Session, now: datetime) -> list[Reminder]:
     for event in candidates:
         if event.start - timedelta(minutes=event.remind_minutes) <= now:
             event.reminded = True
-            due.append(Reminder(title=event.title, body=event.description[:140], url="/#/calendar"))
+            due.append(Reminder(title=event.title, body=event.description[:140], url=f"/#/calendar?id={event.id}"))
     db.commit()
     return due
 
