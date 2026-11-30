@@ -168,3 +168,22 @@ def test_saving_after_brief_time_waits_for_tomorrow(authed, pushes, monkeypatch)
     with SessionLocal() as db:
         brief.task_send(Ctx(db, "brief", hub))
     assert len(pushes) == 1
+
+
+def test_settings_survive_a_module_that_is_down(authed):
+    """A saved section of a module that failed to load must not make the settings unsaveable: the page sends back the saved
+    list (which still names it) with every change; the brief simply skips the section meanwhile."""
+    from app.hub import hub
+
+    configure(authed, sections=["weather", "tasks"])
+    entry = next(m for m in hub.modules if m["id"] == "weather")
+    entry["status"] = "error"
+    try:
+        saved = authed.get("/api/m/brief/settings").json()
+        assert "weather" in saved["sections"] and "weather" not in {x["id"] for x in saved["sections_all"]}
+        r = authed.put("/api/m/brief/settings", json={**saved, "time": "08:00"})  # what the page does when the time changes
+        assert r.status_code == 200, r.text
+        assert "weather" in r.json()["sections"]  # still wanted once the module is back
+        assert authed.put("/api/m/brief/settings", json={**saved, "sections": ["horoscope"]}).status_code == 422  # typos still fail
+    finally:
+        entry["status"] = "ok"

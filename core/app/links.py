@@ -220,8 +220,12 @@ def tag_filter(module: str, id_column, tag: str):
     return id_column.in_(select(EntityTag.item_id).where(EntityTag.module == module, EntityTag.tag == tag.lower().lstrip("#")))
 
 
-def all_tags(db: Session) -> list[dict]:
-    rows = db.execute(select(EntityTag.tag, func.count()).group_by(EntityTag.tag).order_by(func.count().desc(), EntityTag.tag)).all()
+def all_tags(db: Session, exclude: set[str] | None = None) -> list[dict]:
+    """Every tag with its count. `exclude`: modules whose items must not count (what the AI may not see)."""
+    stmt = select(EntityTag.tag, func.count()).group_by(EntityTag.tag).order_by(func.count().desc(), EntityTag.tag)
+    if exclude:
+        stmt = stmt.where(EntityTag.module.not_in(exclude))
+    rows = db.execute(stmt).all()
     return [{"tag": t, "count": c} for t, c in rows]
 
 

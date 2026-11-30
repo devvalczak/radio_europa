@@ -138,3 +138,16 @@ def test_parse_endpoint_reports_whether_ai_is_available(authed, model, monkeypat
     assert authed.post("/api/hub/capture/parse", json={"text": "jutro 9 test"}).json()["ai"] is True
     monkeypatch.setattr(settings, "ai_provider", "")
     assert authed.post("/api/hub/capture/parse", json={"text": "jutro 9 test"}).json()["ai"] is False
+
+
+def test_ai_prompt_offers_only_the_kinds_that_exist():
+    from datetime import UTC
+
+    now = datetime(2026, 11, 26, 10, 0, tzinfo=UTC)
+    full = capture_ai._system(WAW, now, KINDS)
+    assert ('"kind" ("task" = coś do zrobienia, "event" = spotkanie o konkretnej dacie, "shopping" = rzecz do kupienia, '
+            '"note" = notatka)') in full  # unchanged with every module loaded
+    no_shop = capture_ai._system(WAW, now, {k: v for k, v in KINDS.items() if k != "shopping"})
+    assert '"shopping" =' not in no_shop and '"task" =' in no_shop
+    with pytest.raises(capture_ai.BadOutput):  # and an answer naming a kind nobody serves is refused, not saved
+        capture_ai.build({"kind": "shopping", "title": "mleko"}, WAW, {k: v for k, v in KINDS.items() if k != "shopping"})

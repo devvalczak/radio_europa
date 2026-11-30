@@ -5,6 +5,7 @@ private data (mail) leaves the server for it. The push itself names only counts 
 """
 
 import logging
+import re
 from datetime import date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -24,6 +25,9 @@ from .models import BriefSettings
 router = APIRouter()  # /api/m/brief, login required
 module = Module(router=router)
 log = logging.getLogger("jarvis.brief")
+
+SECTION_ID = re.compile(r"^[a-z][a-z0-9_]{1,31}$")
+
 
 def sections() -> dict:
     """The sections modules offer, from their manifests (`brief`): {id: {title, href, action, input, default}}."""
@@ -61,10 +65,9 @@ class SettingsIn(BaseModel):
     @field_validator("sections")
     @classmethod
     def _sections(cls, v: list[str]) -> list[str]:
-        known = sections()
-        if unknown := set(v) - set(known):
-            raise ValueError(f"unknown sections: {sorted(unknown)}")
-        return [s for s in known if s in v]  # canonical order
+        if bad := [x for x in v if not SECTION_ID.match(x)]:
+            raise ValueError(f"bad section ids: {bad}")
+        return list(dict.fromkeys(v))  # which ids exist is checked against the loaded modules in put_settings
 
 
 def _settings_out(s: BriefSettings | None) -> dict:
@@ -252,8 +255,15 @@ def get_settings(db: Session = Depends(get_db)):
 @router.put("/settings")
 def put_settings(body: SettingsIn, db: Session = Depends(get_db)):
     s = db.get(BriefSettings, 1) or BriefSettings(id=1)
+    known = sections()
+    kept = [x for x in (s.sections or "").split(",") if x and x not in known]  # saved, but its module is down right now
+    if unknown := set(body.sections) - set(known) - set(kept):
+        raise HTTPException(422, f"Nieznane sekcje: {', '.join(sorted(unknown))}")
+    # the page sends back the saved list with every change, so a section of a module that is off must survive the save
+    # (it comes back with the module); the loaded ones keep the order the modules declare
+    wanted = [k for k in known if k in body.sections] + [x for x in body.sections if x in kept]
     s.enabled, s.time, s.tz = body.enabled, body.time, body.tz
-    s.days, s.sections = ",".join(map(str, body.days)), ",".join(body.sections)
+    s.days, s.sections = ",".join(map(str, body.days)), ",".join(wanted)
     # saving after today's brief time must not send one right away (the late window is for a server that was off)
     local = utcnow().replace(tzinfo=ZoneInfo("UTC")).astimezone(ZoneInfo(s.tz))
     if local.strftime("%H:%M") >= s.time:
