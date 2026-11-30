@@ -434,3 +434,24 @@ def test_ai_schema_rejects():
     for bad in ({"key": "Bad Key"}, {"label": ""}, {"surprise": 1}, {"order": -1}):
         with pytest.raises(ManifestError):
             validate_manifest({**BASE, "ai": [{**base, **bad}]}, "demo")
+
+
+# --- default dashboard and phone tab bar come from the manifests -------------------------------------------------------------
+def test_default_dashboard_is_what_the_manifests_curate(authed):
+    items = authed.get("/api/hub/layout").json()["items"]
+    assert [(i["module"], i["widget"]) for i in items] == [
+        ("brief", "today"), ("weather", "current"), ("mail", "unread_count"), ("shopping", "summary"), ("alarms", "next"), ("notes", "recent")]
+
+
+def test_default_tabs_are_declared_in_order(authed):
+    assert [n["module"] for n in authed.get("/api/hub/registry").json()["nav"]] == ["tasks", "calendar", "notes"]
+
+
+def test_nav_and_dashboard_order_schema():
+    for bad in ({"tabbar_default": "yes"}, {"order": 5000}, {"surprise": 1}):
+        with pytest.raises(ManifestError):
+            validate_manifest({**BASE, "nav": bad}, "demo")
+    widget = {"id": "w", "title": "W", "sizes": ["1x1"], "default": "1x1"}
+    validate_manifest({**BASE, "widgets": [{**widget, "dashboard_order": 10}]}, "demo")
+    with pytest.raises(ManifestError):
+        validate_manifest({**BASE, "widgets": [{**widget, "dashboard_order": -1}]}, "demo")

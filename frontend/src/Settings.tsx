@@ -1,4 +1,4 @@
-import { api, ApiError } from "@jarvis/sdk";
+import { api, ApiError, useRegistry } from "@jarvis/sdk";
 import { Button, PageTitle, Switch } from "@jarvis/ui";
 import { useEffect, useState } from "react";
 import type { AuthStatus } from "./App";
@@ -18,6 +18,7 @@ export function Settings({ status, onChange, modules }: { status: AuthStatus; on
   const [msg, setMsg] = useState("");
   const [homeToday, setHomeToday] = useState(getHome() === "today");
   const tabVersion = useTabbarVersion();
+  useRegistry(); // the default tab bar comes from the manifests
   const tabPages = [
     { id: "dashboard", name: t.dashboard },
     { id: "today", name: t.today.title },

@@ -2,7 +2,7 @@
   "contract": 1,
   "id": "calendar",
   "name": "Kalendarz",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Wydarzenia i przypomnienia z powiadomieniami push; synchronizacja z CalDAV (iCloud, Nextcloud, Fastmail…) i import iCal (np. Google).",
   "permissions": [
     "push.send"
@@ -157,5 +157,9 @@
   ],
   "assistant": {
     "hint": "Wydarzenie w kalendarzu (calendar__create_event) to spotkanie lub rzecz o konkretnej dacie i godzinie; kalendarz nie ma powtarzania. Usuwanie wydarzeń (calendar__delete_event) tylko na wyraźną prośbę."
+  },
+  "nav": {
+    "tabbar_default": true,
+    "order": 20
   }
 }

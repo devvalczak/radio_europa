@@ -2,7 +2,7 @@
   "contract": 1,
   "id": "brief",
   "name": "Poranny brief",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Codziennie rano jedno powiadomienie: pogoda, wydarzenia, zadania, poczta, zakupy.",
   "permissions": [
     "push.send",
@@ -18,7 +18,8 @@
       ],
       "default": "2x2",
       "refresh": 300,
-      "description": "Co zostało na dziś: zadania (odhaczasz je albo przenosisz na jutro) i wydarzenia w jednym miejscu."
+      "description": "Co zostało na dziś: zadania (odhaczasz je albo przenosisz na jutro) i wydarzenia w jednym miejscu.",
+      "dashboard_order": 10
     }
   ],
   "tasks": [

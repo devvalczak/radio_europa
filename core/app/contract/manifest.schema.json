@@ -91,6 +91,11 @@
             "minLength": 1,
             "maxLength": 160
           },
+          "dashboard_order": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
+          },
           "views": {
             "type": "array",
             "minItems": 2,
@@ -459,6 +464,20 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 60
+        },
+        "order": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        }
+      }
+    },
+    "nav": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tabbar_default": {
+          "type": "boolean"
         },
         "order": {
           "type": "integer",

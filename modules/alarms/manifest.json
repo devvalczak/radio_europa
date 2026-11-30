@@ -2,7 +2,7 @@
   "contract": 1,
   "id": "alarms",
   "name": "Alarmy",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Alarmy jednorazowe i cykliczne wysyłane jako powiadomienia push.",
   "permissions": [
     "push.send"
@@ -17,7 +17,8 @@
       ],
       "default": "1x1",
       "refresh": 300,
-      "description": "Najbliższy włączony alarm; w szerokim widoku także kolejne."
+      "description": "Najbliższy włączony alarm; w szerokim widoku także kolejne.",
+      "dashboard_order": 50
     }
   ],
   "actions": [

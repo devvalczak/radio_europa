@@ -88,7 +88,14 @@ def accepts(hub: Hub) -> list[dict]:
     return sorted(out, key=lambda a: (a["order"], a["module"]))
 
 
+def nav(hub: Hub) -> list[dict]:
+    """Pages for the default tab bar of the phone (manifest `nav.tabbar_default`), in order."""
+    ok = {m["id"] for m in hub.modules if m["status"] == "ok"}
+    out = [{"module": mid, "order": m["nav"].get("order", 100)} for mid, m in hub.manifests.items() if mid in ok and m.get("nav", {}).get("tabbar_default")]
+    return sorted(out, key=lambda n: (n["order"], n["module"]))
+
+
 def build(hub: Hub) -> dict:
     kinds = capture_kinds(hub)
-    return {"items": items(hub), "accepts": accepts(hub),
+    return {"items": items(hub), "accepts": accepts(hub), "nav": nav(hub),
             "capture": [{"kind": k, "title": v["title"], "module": v["module"], "saved": v["saved"]} for k, v in kinds.items()]}

@@ -2,7 +2,7 @@
   "contract": 1,
   "id": "tasks",
   "name": "Zadania",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Zadania z terminami, ważnością i przypomnieniem push.",
   "permissions": [
     "push.send",
@@ -157,5 +157,9 @@
       "description": "Podpowiada priorytet i czas trwania nowego zadania. Krótkie zadanie, wystarczy szybki model.",
       "order": 30
     }
-  ]
+  ],
+  "nav": {
+    "tabbar_default": true,
+    "order": 10
+  }
 }

@@ -79,7 +79,8 @@ def build_router(hub: Hub) -> APIRouter:
             for w in hub.manifests[m["id"]].get("widgets", []):
                 out.append({"module": m["id"], "module_name": m["name"], "widget": w["id"], "title": w["title"],
                             "description": w.get("description", ""), "views": w.get("views", []),
-                            "sizes": w["sizes"], "default": w["default"], "refresh": w.get("refresh", 0)})
+                            "sizes": w["sizes"], "default": w["default"], "refresh": w.get("refresh", 0),
+                            "dashboard_order": w.get("dashboard_order")})
         return out
 
     def quick_actions() -> list[dict]:
@@ -344,13 +345,11 @@ def build_router(hub: Hub) -> APIRouter:
     # What a fresh dashboard shows: "Dzisiaj" (tasks + events) first, then a few glanceable tiles. Everything else
     # (upcoming events, task list, news, SSH, assistant, …) is one click away in "Dodaj widget" - showing it all
     # repeated the same event in three tiles. Users who saved a layout are not affected.
-    DEFAULT_WIDGETS = [("brief", "today"), ("weather", "current"), ("mail", "unread_count"), ("shopping", "summary"),
-                       ("alarms", "next"), ("notes", "recent")]
-
+    # Which widgets that is, and in what order, is declared by the modules (manifest `widgets[].dashboard_order`).
     def default_layout() -> list[dict]:
         cat = catalog()
-        chosen = [next((w for w in cat if (w["module"], w["widget"]) == d), None) for d in DEFAULT_WIDGETS]
-        picked = [w for w in chosen if w] or cat  # nothing curated is installed: fall back to everything
+        curated = sorted((w for w in cat if w["dashboard_order"] is not None), key=lambda w: (w["dashboard_order"], w["module"], w["widget"]))
+        picked = curated or cat  # nothing curated is installed: fall back to everything
         return [{"module": w["module"], "widget": w["widget"], "size": w["default"],
                  "view": w["views"][0]["id"] if w["views"] else None} for w in picked]
 

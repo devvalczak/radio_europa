@@ -2,7 +2,7 @@
   "contract": 1,
   "id": "mail",
   "name": "Poczta",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Podgląd skrzynek e-mail przez IMAP (tylko odczyt), licznik nieprzeczytanych, powiadomienia push i streszczenia AI.",
   "permissions": [
     "push.send",
@@ -18,7 +18,8 @@
       ],
       "default": "1x1",
       "refresh": 120,
-      "description": "Liczba nieprzeczytanych wiadomości we wszystkich skrzynkach."
+      "description": "Liczba nieprzeczytanych wiadomości we wszystkich skrzynkach.",
+      "dashboard_order": 30
     },
     {
       "id": "inbox",

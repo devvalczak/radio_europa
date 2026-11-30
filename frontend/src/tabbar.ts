@@ -1,10 +1,11 @@
 // Which pages sit in the phone tab bar. The user picks them in Settings; the choice is per device (localStorage), like
 // the home page, so it needs no server setting. "Więcej" (the app drawer) is always the last tab.
+import { defaultTabs } from "@jarvis/sdk";
 import { useEffect, useState } from "react";
 
 const KEY = "jarvis.tabbar";
 export const TAB_MAX = 4;
-const DEFAULT = ["dashboard", "tasks", "calendar", "notes"];
+const defaults = () => ["dashboard", ...defaultTabs()]; // the modules say which pages belong there (manifest `nav`)
 const EVENT = "jarvis:tabbar";
 
 const read = (): string[] | null => {
@@ -20,7 +21,7 @@ const read = (): string[] | null => {
 // `version` (from useTabbarVersion) only makes callers re-read the saved list after a change.
 export const tabbarIds = (available: string[], _version = 0): string[] => {
   const saved = read();
-  const wanted = saved ?? DEFAULT;
+  const wanted = saved ?? defaults();
   const ids = wanted.filter((id) => available.includes(id)).slice(0, TAB_MAX);
   // default list with missing modules: fill up from the first available ones so the bar is never nearly empty
   if (!saved) for (const id of available) if (ids.length < TAB_MAX && !ids.includes(id)) ids.push(id);

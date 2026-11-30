@@ -69,9 +69,10 @@ export interface Registry {
   items: ItemType[];
   accepts: Accepts[];
   capture: CaptureKind[];
+  nav: { module: string; order: number }[]; // modules for the default tab bar of the phone, in order
 }
 
-let registry: Registry = { items: [], accepts: [], capture: [] };
+let registry: Registry = { items: [], accepts: [], capture: [], nav: [] };
 let registryLoad: Promise<Registry> | null = null;
 const registryListeners = new Set<() => void>();
 
@@ -92,6 +93,8 @@ export function loadRegistry(): Promise<Registry> {
 
 /** The item type of a module, from what is loaded so far (undefined: no item type, or not loaded yet). */
 export const itemType = (module: string): ItemType | undefined => registry.items.find((i) => i.module === module);
+/** Pages of the default phone tab bar, as the modules declare them (manifest `nav`); empty until the registry is loaded. */
+export const defaultTabs = (): string[] => registry.nav.map((n) => n.module);
 /** Name of an item type for people ("Zadanie"); falls back to the module id. */
 export const itemLabel = (module: string): string => itemType(module)?.label ?? module;
 
