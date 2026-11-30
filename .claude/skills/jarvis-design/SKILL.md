@@ -78,6 +78,7 @@ Moduły składają strony z `@jarvis/ui` i nigdy nie importują `@radix-ui/*` be
 - `ItemPicker` (wybór elementu dowolnego modułu przez wyszukiwanie), `RelatedPanel` (powiązania i backlinki elementu), `TagEditor` (tagi, sterowane) i `ItemTags` (tagi zapisanego
   elementu, zapis od razu), `CreateFrom` (menu „Utwórz z…” z formularzem szybkiej akcji i powiązaniem), `autofillTask` (AI uzupełnia priorytet i czas zadania, z „Cofnij”);
   `Menu` z `wide` to przycisk tekstowy zamiast ikony ⋯;
+- Nazwy typów elementów („Zadanie”, „Alarm”) i menu „Utwórz z…” pochodzą z manifestów (`itemLabel`/`useRegistry` z `@jarvis/sdk`, `CreateFrom`): nie wpisuj ich w komponentach.
 - `Skeleton` — szkielet ładowania zamiast „Ładowanie…”, `Kbd` — skrót klawiszowy, `Eyebrow` — mała etykieta grupy.
 Brakuje komponentu? Dodaj go do `frontend/src/ui/index.tsx` (na Radix, jeśli to interakcja: menu, popover, select, toast),
 style `.ui-*` w `styles.css` wyłącznie na tokenach, i użyj w module. Nowy pakiet Radix: `npm install --save-exact`
