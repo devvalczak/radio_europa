@@ -29,5 +29,6 @@
   "buttons": "solid",
   "cards": "elevated",
   "nav": "pill",
-  "titles": "plain"
+  "titles": "plain",
+  "motion": "spring"
 }

@@ -1,0 +1,196 @@
+// Measures the dashboard grid, the helper grid, corner resize and drag-to-reorder in EVERY installed theme.
+//
+//   JARVIS_URL=http://localhost:5173 JARVIS_USER=owner JARVIS_PASSWORD=... \
+//     node scripts/dash-motion.mjs [out-dir]
+//
+// Checks (desktop 1280px unless noted): preset spans have the exact pixel size of the old 4-column grid; every helper
+// grid cell lines up with the tiles; the corner grip snaps to whole grid units and saves w/h; the move animates (a
+// sample taken 40 ms after the drop differs from the settled position) and settles; reordering by drag is saved;
+// with prefers-reduced-motion nothing is animated; on a phone the page does not overflow.
+// Resets the account's saved dashboard layout. Needs Playwright + Chromium and an account without 2FA.
+import { readFileSync, mkdirSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const require = createRequire(import.meta.url);
+const { chromium } = require("playwright");
+const here = dirname(fileURLToPath(import.meta.url));
+const themes = JSON.parse(readFileSync(join(here, "..", "public", "themes", "index.json"), "utf8"));
+const base = (process.env.JARVIS_URL ?? "http://localhost:5173").replace(/\/$/, "");
+const { JARVIS_USER: user, JARVIS_PASSWORD: password } = process.env;
+const out = process.argv[2] ?? "dash-motion";
+if (!user || !password) {
+  console.error("Set JARVIS_USER and JARVIS_PASSWORD (an account without 2FA).");
+  process.exit(2);
+}
+mkdirSync(out, { recursive: true });
+const H = { "X-Jarvis": "1" };
+const problems = [];
+const fail = (theme, what) => problems.push(`${theme}: ${what}`);
+const near = (a, b, tol = 1.5) => Math.abs(a - b) <= tol;
+
+const browser = await chromium.launch();
+try {
+  const login = await browser.newContext();
+  const res = await login.request.post(`${base}/api/auth/login`, { headers: H, data: { username: user, password } });
+  if (!res.ok()) throw new Error(`login failed: HTTP ${res.status()}`);
+  const state = await login.storageState();
+  const catalog = await (await login.request.get(`${base}/api/hub/widgets`)).json();
+  const bounds = Object.fromEntries(catalog.map((w) => [`${w.module}.${w.widget}`, w.bounds]));
+  const reset = async () => (await login.request.delete(`${base}/api/hub/layout`, { headers: H })).json();
+  const saved = async () => (await (await login.request.get(`${base}/api/hub/layout`)).json()).items;
+
+  const measure = (page) => page.evaluate(() => {
+    const grid = document.querySelector(".dash");
+    const cs = getComputedStyle(grid);
+    const gap = parseFloat(cs.columnGap);
+    const n = cs.gridTemplateColumns.split(" ").length;
+    const g = grid.getBoundingClientRect();
+    const cell = (g.width - gap * (n - 1)) / n;
+    const row = parseFloat(cs.gridAutoRows);
+    const slots = [...document.querySelectorAll(".tile-slot")].map((s) => {
+      const r = s.getBoundingClientRect();
+      return { key: s.dataset.key, x: r.left - g.left, y: r.top - g.top, w: r.width, h: r.height };
+    });
+    return { gap, n, cell, row, slots };
+  });
+  const sample = (page, key) => page.evaluate((k) => {
+    const r = document.querySelector(`.tile-slot[data-key="${k}"]`).getBoundingClientRect();
+    return { x: r.left, y: r.top, w: r.width, h: r.height };
+  }, key);
+  const differs = (a, b) => ["x", "y", "w", "h"].some((k) => Math.abs(a[k] - b[k]) > 1);
+
+  const runTheme = async (theme, { reduced = false, phone = false } = {}) => {
+    const tag = `${theme.id}${phone ? "/phone" : ""}${reduced ? "/reduced" : ""}`;
+    await reset();
+    const ctx = await browser.newContext({
+      viewport: phone ? { width: 390, height: 844 } : { width: 1280, height: 860 },
+      storageState: state,
+      reducedMotion: reduced ? "reduce" : "no-preference",
+    });
+    await ctx.addInitScript((id) => localStorage.setItem("jarvis.theme", id), theme.id);
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.goto(`${base}/#/dashboard`, { waitUntil: "networkidle" });
+    await page.waitForFunction((id) => document.documentElement.dataset.theme === id, theme.id, { timeout: 5000 });
+    await page.waitForSelector(".tile-slot");
+    await page.waitForTimeout(400);
+
+    // 1. preset spans have the exact size of the old grid
+    let m = await measure(page);
+    const layout = await saved();
+    const span = (it) => (it.w ? [it.w, it.h] : it.size.split("x").map((v) => Number(v) * 3));
+    for (const s of m.slots) {
+      const it = layout.find((x) => `${x.module}.${x.widget}` === s.key);
+      const [w, h] = span(it);
+      if (!near(s.w, m.cell * w + m.gap * (w - 1)) || (!phone && !near(s.h, m.row * h + m.gap * (h - 1))))
+        fail(tag, `${s.key} is ${s.w.toFixed(1)}x${s.h.toFixed(1)}px, expected ${w}x${h} units`);
+    }
+    if (m.n !== (phone ? 6 : 12)) fail(tag, `${m.n} columns`);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    if (overflow > 0) fail(tag, `horizontal overflow ${overflow}px`);
+    if (phone) {
+      await page.screenshot({ path: join(out, `${theme.id}-phone.png`) });
+      await ctx.close();
+      return errors.forEach((e) => fail(tag, `js error: ${e}`));
+    }
+
+    // 2. edit mode: helper grid cells line up with the tiles
+    await page.getByRole("button", { name: "Dostosuj pulpit" }).click();
+    await page.waitForSelector(".dash-guide > i");
+    await page.waitForTimeout(300);
+    m = await measure(page);
+    const guideOk = await page.evaluate(({ slots, step }) => {
+      const g = document.querySelector(".dash").getBoundingClientRect();
+      const cells = [...document.querySelectorAll(".dash-guide > i")];
+      let bad = 0;
+      for (const s of slots) {
+        const c = cells.find((i) => i.dataset.col === String(Math.round(s.x / step.x)) && i.dataset.row === String(Math.round(s.y / step.y)));
+        if (!c) { bad++; continue; }
+        const r = c.getBoundingClientRect();
+        if (Math.abs(r.left - g.left - s.x) > 1.5 || Math.abs(r.top - g.top - s.y) > 1.5) bad++;
+      }
+      return bad;
+    }, { slots: m.slots, step: { x: m.cell + m.gap, y: m.row + m.gap } });
+    if (guideOk) fail(tag, `${guideOk} tile(s) do not start on a helper grid cell`);
+    await page.screenshot({ path: join(out, `${theme.id}-edit.png`) });
+
+    // 3. corner resize: +1 unit each way (clamped), saved, animated, settled
+    const target = m.slots.find((s) => {
+      const b = bounds[s.key];
+      const it = layout.find((x) => `${x.module}.${x.widget}` === s.key);
+      return b && span(it)[0] < b.max[0];
+    });
+    if (!target) fail(tag, "no resizable tile to test");
+    else {
+      const it = layout.find((x) => `${x.module}.${x.widget}` === target.key);
+      const [w0, h0] = span(it);
+      const b = bounds[target.key];
+      const grip = page.locator(`.tile-slot[data-key="${target.key}"] .resize-grip`);
+      const box = await grip.boundingBox();
+      const sx = box.x + box.width / 2, sy = box.y + box.height / 2;
+      await page.mouse.move(sx, sy);
+      await page.mouse.down();
+      await page.mouse.move(sx + (m.cell + m.gap) * 1.1, sy + (m.row + m.gap) * 1.1, { steps: 6 });
+      await page.waitForTimeout(500);
+      const w1 = Math.min(w0 + 1, b.max[0]), h1 = Math.min(h0 + 1, b.max[1]);
+      const live = await sample(page, target.key);
+      if (!near(live.w, m.cell * w1 + m.gap * (w1 - 1), 2)) fail(tag, `resize preview width ${live.w.toFixed(1)}, expected ${w1} units`);
+      const lit = await page.locator(".dash-guide > i.on").count();
+      if (lit !== w1 * h1) fail(tag, `${lit} highlighted helper cells, expected ${w1 * h1}`);
+      await page.screenshot({ path: join(out, `${theme.id}-resize.png`) });
+      await page.mouse.up();
+      await page.waitForTimeout(700);
+      const after = (await saved()).find((x) => `${x.module}.${x.widget}` === target.key);
+      if (after.w !== w1 || after.h !== h1) fail(tag, `saved span ${after.w}x${after.h}, expected ${w1}x${h1}`);
+    }
+
+    // 4. drag first tile onto the second one: order saved; motion is sampled mid-flight
+    const before = (await saved()).map((x) => `${x.module}.${x.widget}`);
+    const a = page.locator(".tile-slot").nth(0), c = page.locator(".tile-slot").nth(1);
+    const ab = await a.locator(".tile-head").boundingBox();
+    const cb = await c.boundingBox();
+    const firstKey = before[0], secondKey = before[1];
+    const rect0 = await sample(page, secondKey);
+    await page.mouse.move(ab.x + 40, ab.y + 10);
+    await page.mouse.down();
+    await page.mouse.move(ab.x + 60, ab.y + 20, { steps: 3 });
+    await page.mouse.move(cb.x + cb.width / 2, cb.y + cb.height / 2, { steps: 12 });
+    await page.waitForTimeout(40);
+    const mid = await sample(page, secondKey);
+    await page.screenshot({ path: join(out, `${theme.id}-drag.png`) });
+    await page.waitForTimeout(500);
+    const settledDuringDrag = await sample(page, secondKey);
+    await page.mouse.up();
+    await page.waitForTimeout(800);
+    const now = (await saved()).map((x) => `${x.module}.${x.widget}`);
+    if (now[0] !== secondKey || now[1] !== firstKey) fail(tag, `drag did not reorder: ${before.slice(0, 2)} -> ${now.slice(0, 2)}`);
+    const domOrder = await page.$$eval(".tile-slot", (els) => els.map((e) => e.dataset.key));
+    if (domOrder.join() !== now.join()) fail(tag, "DOM order differs from the saved order");
+    if (!differs(rect0, settledDuringDrag)) fail(tag, "the other tile did not make room during the drag");
+    if (!reduced && !differs(mid, settledDuringDrag)) fail(tag, "no animation: the tile was already at its final place 40 ms after the move");
+    if (reduced && differs(mid, settledDuringDrag)) fail(tag, "reduced motion: the tile was still moving 40 ms after the move");
+    const stable1 = await sample(page, firstKey);
+    await page.waitForTimeout(300);
+    if (differs(stable1, await sample(page, firstKey))) fail(tag, "layout is not settled after the drop");
+
+    errors.forEach((e) => fail(tag, `js error: ${e}`));
+    await ctx.close();
+  };
+
+  for (const theme of themes) {
+    await runTheme(theme);
+    await runTheme(theme, { phone: true });
+  }
+  await runTheme(themes[0], { reduced: true });
+  await reset();
+} finally {
+  await browser.close();
+}
+if (problems.length) {
+  console.error("Dashboard motion check failed:\n  " + problems.join("\n  "));
+  process.exit(1);
+}
+console.log(`Dashboard grid, helper grid, resize and drag OK in ${themes.length} themes (+ phone, reduced motion).`);

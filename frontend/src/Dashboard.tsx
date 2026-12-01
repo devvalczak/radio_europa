@@ -1,7 +1,15 @@
 import { api, formatDay, hhmm, openQuick } from "@jarvis/sdk";
-import { Button, Card, Dialog, ErrorBoundary, Kbd, LoadError, Menu, MenuEntry, ModuleIcon, PageTitle, Skeleton, Tag, toast } from "@jarvis/ui";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Button, Card, Dialog, ErrorBoundary, Kbd, LoadError, Menu, MenuEntry, ModuleIcon, PageTitle, ResizeGrip, Skeleton, Switch, Tag, toast } from "@jarvis/ui";
+import {
+  DndContext, DragEndEvent, DragOverEvent, DragOverlay, DragStartEvent, MeasuringStrategy, MouseSensor, TouchSensor,
+  closestCenter, pointerWithin, useDraggable, useDroppable, useSensor, useSensors,
+} from "@dnd-kit/core";
+import { LazyMotion, MotionConfig, domMax, m } from "framer-motion";
+import { RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { BlockData, Blocks } from "./Blocks";
+import { Bounds, Span, bucketOf, measureGrid, presetSpan, sameSpan, spanOf } from "./dashGrid";
+import { ResizePreview, useResize } from "./dashResize";
+import { useMotion } from "./motion";
 import { t } from "./i18n";
 import { openPalette, paletteKeys } from "./Palette";
 import { useQuick } from "./quick";
@@ -15,6 +23,7 @@ interface CatalogEntry {
   description: string;
   views: { id: string; title: string }[];
   sizes: string[];
+  bounds: Bounds;
   default: string;
   refresh: number;
 }
@@ -23,13 +32,22 @@ interface LayoutItem {
   widget: string;
   size: string;
   view: string | null;
+  w?: number | null; // exact span in grid units (set by the corner handle); without it the span is the preset `size`
+  h?: number | null;
 }
 
-// "2x1" -> "w2 h1": the grid spans are plain CSS classes (4 columns, 2 on phones)
-const sizeClass = (size: string) => {
-  const [w, h] = size.split("x");
-  return `w${w} h${h}`;
+const resizable = (c: CatalogEntry) => c.bounds.min[0] !== c.bounds.max[0] || c.bounds.min[1] !== c.bounds.max[1];
+/** `size` is the preset the content is rendered for; w/h are kept only when the span is not exactly a preset. */
+const withSpan = (c: CatalogEntry, s: Span): Partial<LayoutItem> => {
+  const exact = c.sizes.find((z) => sameSpan(presetSpan(z), s));
+  return exact ? { size: exact, w: null, h: null } : { size: bucketOf(s, c.sizes), w: s.w, h: s.h };
 };
+const move_ = <T,>(a: T[], from: number, to: number) => {
+  const next = [...a];
+  next.splice(to, 0, next.splice(from, 1)[0]);
+  return next;
+};
+const GUIDE_KEY = "jarvis.dash.guide";
 const key = (x: { module: string; widget: string }) => `${x.module}.${x.widget}`;
 const TIP_KEY = "jarvis.tip.dashboard";
 const touch = () => window.matchMedia?.("(pointer: coarse), (max-width: 720px)").matches;
@@ -51,9 +69,9 @@ function useNow(ms = 30000) {
   return now;
 }
 
-function Tile({ entry, item, editing, menu, dragProps }: {
+function Tile({ entry, item, editing, menu, handle, grip }: {
   entry: CatalogEntry; item: LayoutItem; editing: boolean; menu: (updated: string) => MenuEntry[];
-  dragProps: React.HTMLAttributes<HTMLElement>;
+  handle?: React.HTMLAttributes<HTMLElement>; grip?: React.ReactNode;
 }) {
   const [blocks, setBlocks] = useState<BlockData[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -87,25 +105,77 @@ function Tile({ entry, item, editing, menu, dragProps }: {
   const stale = updated && entry.refresh && now - new Date(updated).getTime() > entry.refresh * 3000;
   return (
     <section className={`card tile ${editing ? "editing" : ""}`} aria-label={entry.title}>
-      <header className="tile-head">
-        {editing && <span className="drag-handle" aria-hidden {...dragProps}>⠿</span>}
+      <m.header layout="position" className="tile-head">
+        {editing && <button type="button" className="bare drag-handle" aria-label={`${t.dash.dragHandle}: ${entry.title}`} {...handle}>⠿</button>}
         <a href={`#/${entry.module}`} title={entry.description}>
           <ModuleIcon id={entry.module} fallback="" />
           <h2>{entry.title}</h2>
           {view && <span className="tile-view">{view.title}</span>}
         </a>
         <Menu label={`${t.dash.tileMenu}: ${entry.title}`} trigger="⋯" entries={menu(updated ? ago(updated, now) : "")} />
-      </header>
-      <div className="tile-body">
+      </m.header>
+      {/* layout="position": while the tile's frame animates its size, the content is not stretched with it */}
+      <m.div layout="position" className="tile-body">
         <ErrorBoundary compact resetKey={updated}>
         {Custom ? <Custom /> : failed ? (
           <LoadError className="tile-error" message={t.widgetFailed} onRetry={load} retryLabel={t.dash.retry} />
         ) : blocks ? <Blocks blocks={blocks} onChanged={load} /> : <Skeleton lines={item.size === "1x1" ? 2 : 3} />}
         </ErrorBoundary>
-      </div>
+      </m.div>
       {stale && <footer className="tile-foot muted">{t.dash.stale.replace("{t}", ago(updated, now))}</footer>}
+      {grip}
     </section>
   );
+}
+
+/** A tile's place in the grid. dnd-kit only reports which slot the pointer is over; framer-motion animates the move. */
+function Slot({ it, entry, span, editing, menu, grip, ghost }: {
+  it: LayoutItem; entry: CatalogEntry; span: Span; editing: boolean; menu: (updated: string) => MenuEntry[];
+  grip: React.ReactNode; ghost: boolean;
+}) {
+  const drag = useDraggable({ id: key(it), disabled: !editing });
+  const drop = useDroppable({ id: key(it), disabled: !editing });
+  const ref = (n: HTMLDivElement | null) => {
+    drag.setNodeRef(n);
+    drop.setNodeRef(n);
+  };
+  return (
+    <m.div
+      ref={ref}
+      layout
+      data-key={key(it)}
+      className={`tile-slot ${ghost ? "dragging" : ""}`}
+      style={{ gridColumn: `span ${span.w}`, gridRow: `span ${span.h}` }}
+      {...(editing ? drag.listeners : {})}
+    >
+      <Tile entry={entry} item={it} editing={editing} menu={menu} handle={drag.attributes as React.HTMLAttributes<HTMLElement>}
+        grip={editing ? grip : null} />
+    </m.div>
+  );
+}
+
+/** Helper grid for edit mode: the same columns, rows and gap as the dashboard, so tiles visibly snap to it. */
+function DashGuide({ gridRef, target }: { gridRef: RefObject<HTMLDivElement>; target: ResizePreview | null }) {
+  const [dim, setDim] = useState({ cols: 12, rows: 0 });
+  useEffect(() => {
+    const el = gridRef.current;
+    if (!el) return;
+    const measure = () => {
+      const g = measureGrid(el);
+      setDim({ cols: g.cols, rows: Math.ceil((el.offsetHeight + g.gap) / (g.row + g.gap)) + 3 });
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [gridRef]);
+  const cells = [];
+  for (let r = 0; r < dim.rows; r++)
+    for (let c = 0; c < dim.cols; c++) {
+      const on = target && c >= target.col && c < target.col + target.span.w && r >= target.row && r < target.row + target.span.h;
+      cells.push(<i key={`${r}.${c}`} data-col={c} data-row={r} className={on ? "on" : undefined} />);
+    }
+  return <div className="dash-guide" aria-hidden="true">{cells}</div>;
 }
 
 function Catalog({ catalog, layout, onAdd, onClose }: {
@@ -181,7 +251,21 @@ export function Dashboard({ totpEnabled = true }: { totpEnabled?: boolean }) {
   const [loaded, setLoaded] = useState(false);
   const [editing, setEditing] = useState(false);
   const [showCatalog, setShowCatalog] = useState(false);
-  const [dragFrom, setDragFrom] = useState<number | null>(null);
+  const [draft, setDraft] = useState<LayoutItem[] | null>(null); // order while a tile is being dragged
+  const [dragKey, setDragKey] = useState<string | null>(null);
+  const [guide, setGuide] = useState(() => {
+    try {
+      return localStorage.getItem(GUIDE_KEY) !== "off";
+    } catch {
+      return true;
+    }
+  });
+  const gridRef = useRef<HTMLDivElement>(null);
+  const transition = useMotion();
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 220, tolerance: 8 } }),
+  );
   const [tip, setTip] = useState(() => {
     try {
       return localStorage.getItem(TIP_KEY) !== "off";
@@ -229,11 +313,45 @@ export function Dashboard({ totpEnabled = true }: { totpEnabled?: boolean }) {
   const entryOf = (it: LayoutItem) => catalog.find((c) => key(c) === key(it));
   const move = (from: number, to: number) => {
     if (to < 0 || to >= layout.length || from === to) return;
-    const next = [...layout];
-    next.splice(to, 0, next.splice(from, 1)[0]);
-    void save(next);
+    void save(move_(layout, from, to));
   };
   const patch = (i: number, p: Partial<LayoutItem>) => save(layout.map((x, j) => (j === i ? { ...x, ...p } : x)));
+  const { preview, grip } = useResize(gridRef, (k, span) => {
+    const i = layout.findIndex((x) => key(x) === k);
+    const entry = i >= 0 ? entryOf(layout[i]) : undefined;
+    if (entry) void patch(i, withSpan(entry, span));
+  });
+  const toggleGuide = (on: boolean) => {
+    setGuide(on);
+    try {
+      localStorage.setItem(GUIDE_KEY, on ? "on" : "off");
+    } catch {
+      /* private mode */
+    }
+  };
+
+  // Drag: dnd-kit only says which slot the pointer is over (rects measured once, so the answer is stable while
+  // tiles animate); the order is rebuilt from the original layout and saved once, on drop.
+  const dragStart = (e: DragStartEvent) => {
+    setDragKey(String(e.active.id));
+    setDraft(layout);
+  };
+  const dragOver = (e: DragOverEvent) => {
+    if (!e.over) return;
+    const from = layout.findIndex((x) => key(x) === e.active.id);
+    const to = layout.findIndex((x) => key(x) === e.over!.id);
+    if (from >= 0 && to >= 0) setDraft(move_(layout, from, to));
+  };
+  const dragEnd = (e: DragEndEvent) => {
+    const next = draft;
+    setDraft(null);
+    setDragKey(null);
+    if (e.over && next && next.some((x, i) => key(x) !== key(layout[i]))) void save(next);
+  };
+  const dragCancel = () => {
+    setDraft(null);
+    setDragKey(null);
+  };
   const add = (c: CatalogEntry) =>
     save([...layout, { module: c.module, widget: c.widget, size: c.default, view: c.views[0]?.id ?? null }], t.dash.added.replace("{w}", c.title));
   const hideTip = () => {
@@ -249,8 +367,9 @@ export function Dashboard({ totpEnabled = true }: { totpEnabled?: boolean }) {
     ...(updated ? [{ type: "note" as const, label: `${t.dash.updated} ${updated}` }] : []),
     ...(entry.views.length ? [{ type: "radio" as const, label: t.dash.view, value: it.view ?? entry.views[0].id,
       options: entry.views.map((v) => ({ value: v.id, label: v.title })), onChange: (v: string) => void patch(i, { view: v }) }] : []),
-    ...(entry.sizes.length > 1 ? [{ type: "radio" as const, label: t.dash.size, value: it.size,
-      options: entry.sizes.map((s) => ({ value: s, label: t.dash.sizes[s] ?? s })), onChange: (s: string) => void patch(i, { size: s }) }] : []),
+    ...(entry.sizes.length > 1 ? [{ type: "radio" as const, label: t.dash.size, value: it.w ? "" : it.size,
+      options: entry.sizes.map((s) => ({ value: s, label: t.dash.sizes[s] ?? s })),
+      onChange: (s: string) => void patch(i, { size: s, w: null, h: null }) }] : []),
     { type: "separator" },
     { type: "item", label: t.dash.refresh, onSelect: () => window.dispatchEvent(new CustomEvent("jarvis:changed", { detail: { module: it.module } })) },
     { type: "item", label: t.dash.open.replace("{m}", entry.module_name), onSelect: () => (window.location.hash = `#/${it.module}`) },
@@ -306,6 +425,7 @@ export function Dashboard({ totpEnabled = true }: { totpEnabled?: boolean }) {
           <b>{t.dash.editTitle}</b>
           <span className="muted">{touch() ? t.dash.editHintTouch : t.dash.editHint}</span>
           <span className="grow" />
+          <Switch checked={guide} onChange={toggleGuide} label={t.dash.guide} />
           <Button variant="ghost" onClick={resetLayout}>{t.dash.reset}</Button>
         </div>
       )}
@@ -329,25 +449,61 @@ export function Dashboard({ totpEnabled = true }: { totpEnabled?: boolean }) {
         </Card>
       )}
 
-      <div className="dash">
-        {layout.map((it, i) => {
-          const entry = entryOf(it);
-          if (!entry) return null;
-          return (
-            <div
-              key={key(it)}
-              className={`tile-slot ${sizeClass(it.size)} ${dragFrom === i ? "dragging" : ""}`}
-              draggable={editing}
-              onDragStart={() => setDragFrom(i)}
-              onDragEnd={() => setDragFrom(null)}
-              onDragOver={(e) => editing && e.preventDefault()}
-              onDrop={() => dragFrom !== null && move(dragFrom, i)}
-            >
-              <Tile entry={entry} item={it} editing={editing} menu={tileMenu(it, i, entry)} dragProps={{}} />
+      <LazyMotion features={domMax} strict>
+        <MotionConfig reducedMotion="user" transition={transition}>
+          <DndContext
+            sensors={sensors}
+            collisionDetection={(a) => {
+              const hit = pointerWithin(a);
+              return hit.length ? hit : closestCenter(a);
+            }}
+            measuring={{ droppable: { strategy: MeasuringStrategy.BeforeDragging } }}
+            onDragStart={dragStart}
+            onDragOver={dragOver}
+            onDragEnd={dragEnd}
+            onDragCancel={dragCancel}
+          >
+            <div className={`dash ${editing ? "editing" : ""}`} ref={gridRef}>
+              {editing && guide && <DashGuide gridRef={gridRef} target={preview} />}
+              {(draft ?? layout).map((it) => {
+                const entry = entryOf(it);
+                if (!entry) return null;
+                const i = layout.findIndex((x) => key(x) === key(it));
+                const span = preview?.key === key(it) ? preview.span : spanOf(it);
+                return (
+                  <Slot
+                    key={key(it)}
+                    it={it}
+                    entry={entry}
+                    span={span}
+                    editing={editing}
+                    ghost={dragKey === key(it)}
+                    menu={tileMenu(it, i, entry)}
+                    grip={resizable(entry) ? (
+                      <ResizeGrip aria-label={`${t.dash.resize}: ${entry.title}`} title={t.dash.resizeHint}
+                        {...grip(key(it), spanOf(it), entry.bounds)} />
+                    ) : null}
+                  />
+                );
+              })}
             </div>
-          );
-        })}
-      </div>
+            <DragOverlay>
+              {dragKey && (() => {
+                const it = layout.find((x) => key(x) === dragKey);
+                const entry = it && entryOf(it);
+                return entry ? (
+                  <section className="card tile drag-ghost" aria-hidden="true">
+                    <header className="tile-head">
+                      <span className="drag-handle">⠿</span>
+                      <a><ModuleIcon id={entry.module} fallback="" /><h2>{entry.title}</h2></a>
+                    </header>
+                  </section>
+                ) : null;
+              })()}
+            </DragOverlay>
+          </DndContext>
+        </MotionConfig>
+      </LazyMotion>
 
       {showCatalog && <Catalog catalog={catalog} layout={layout} onAdd={add} onClose={() => setShowCatalog(false)} />}
     </>

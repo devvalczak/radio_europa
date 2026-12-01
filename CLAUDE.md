@@ -34,6 +34,7 @@ make test                         # pytest backendu ($(PYTHON) = .venv, jeśli j
 make migration m="opis"           # nowa migracja z różnic modeli (w kontenerze: make dev-migration m="opis")
 make new-module name=pogoda       # szkielet modułu zgodny z kontraktem
 cd frontend && npm run build      # tsc + vite build; npm run dev = serwer dev z proxy /api → :8000
+node frontend/scripts/dash-motion.mjs   # pomiar siatki, uchwytu i dragu pulpitu we wszystkich motywach (JARVIS_USER/PASSWORD konta bez 2FA)
 ```
 
 Zależności testów: `pip install -r core/requirements-dev.txt`. Testy same ustawiają env (`core/tests/conftest.py`),
@@ -268,6 +269,9 @@ narzędzia, zapis po potwierdzeniu), konsola SSH (2FA, TOFU, xterm.js), Diagnost
 automatyczne kopie zapasowe (+ lustro, pobranie ze świeżym 2FA, `make restore`), przypomnienie o 2FA na pulpicie, CI na GitHubie (pytest,
 build, E2E), zadania z terminami, poranny brief (push), wyszukiwanie we wszystkim (Ctrl+K), kalendarze zewnętrzne (CalDAV w obie
 strony, iCal/Google do odczytu). ekran „Dziś”, szybkie dodawanie zdaniem (parser PL `core/app/capture.py`, skróty PWA i udostępnianie), powiadomienia z przyciskami (Zrobione/Drzemka), zadania cykliczne, asystent dodający wpisy z rozmowy, AI jako zapasowy parser zdań. ~522 testy backendu. Ostatnia migracja: `0018_calendar_event_series`.
+
+Gałąź `claude/personal-dashboard-app-nted7h` (niescalona): **pulpit z płynnym ruchem** — siatka 12 kolumn, uchwyt zmiany rozmiaru w rogu, drag przez
+dnd-kit + framer-motion, siatka pomocnicza w edycji, osobowość motywu `motion` (szczegóły: `docs/HANDOFF.md`, `docs/MODULE_CONTRACT.md`; pomiar: `frontend/scripts/dash-motion.mjs`).
 
 Ostatnia sesja (scalona do `main`): **pełna integracja modułów przez manifest** (`items`, `accepts`, `capture`,
 `assistant`, `ai`, `brief`, `nav`, rejestr `/api/hub/registry`, jedna ścieżka usuwania i jedna bramka AI, zdarzenia z tras REST, trwałe id maili, alarmy i newsy w powiązaniach);

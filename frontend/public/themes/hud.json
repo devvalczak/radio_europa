@@ -29,5 +29,6 @@
   "buttons": "bracket",
   "cards": "brackets",
   "nav": "bar",
-  "titles": "rule"
+  "titles": "rule",
+  "motion": "snappy"
 }

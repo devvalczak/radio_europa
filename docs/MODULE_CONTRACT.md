@@ -241,6 +241,12 @@ Backend zwraca bloki, powłoka je renderuje (wspólny wygląd, motywy, brak JS p
 `ModuleDef` zastępuje renderowanie bloków własnym komponentem React.
 Układ pulpitu (kolejność, rozmiary, widoki, które widgety) zapisuje się od razu po każdej zmianie (`PUT /api/hub/layout`,
 `DELETE` = przywróć domyślny); nowe widgety pojawiają się w katalogu „Dodaj widget” z opisem.
+Siatka pulpitu ma 12 kolumn (6 na telefonie); jednostka to 1/3 dawnej komórki, więc preset `1x1`/`2x1`/`2x2` to 3×3, 6×3 i 6×6
+jednostek (`GRID_UNIT` w `core/app/hub_api.py`, `UNIT` w `frontend/src/dashGrid.ts`). Element układu ma opcjonalne `w`/`h`
+(dokładny rozmiar w jednostkach, ustawiany uchwytem w rogu kafelka; oba albo żaden). `size` zostaje presetem (z `sizes` widgetu),
+dla którego liczona jest treść (`?size=`), a frontend wylicza go jako najbliższy preset. Dozwolony zakres `w`/`h` to ramka
+obejmująca zadeklarowane presety (`bounds` w `GET /api/hub/widgets`; poza nią `PUT` zwraca 422, a `GET` odrzuca stare wartości);
+widget z jednym presetem nie zmienia rozmiaru. Manifest się nie zmienia.
 
 ## Szybkie akcje (`quick`)
 

@@ -32,12 +32,15 @@ Fonty są w paczce (fontsource, bez zapytań do Google): `Inter Variable`, `Spac
 
 ### Charakter motywu (kształt UI, nie tylko kolory)
 
-Motyw ustawia też 4 „osobowości" (`src/theme-personality.json`, pierwsza wartość = domyślna); `theme.ts` wstawia je jako
+Motyw ustawia też 5 „osobowości" (`src/theme-personality.json`, pierwsza wartość = domyślna); `theme.ts` wstawia je jako
 `data-*` na `<html>`, a `styles.css` (sekcja „theme personalities") zmienia według nich kształt elementów:
 - `buttons`: `soft` | `solid` | `outline` | `pill` | `bracket` (`[ TEKST ]`, HUD/terminal) | `notched` (ścięte rogi, cyberpunk)
 - `cards`: `elevated` | `flat` | `outline` | `brackets` (narożniki HUD) | `notched` (ścięty róg + pasek akcentu) | `terminal` (przerywana ramka, `## tytuł`)
 - `nav` (menu boczne i `Tabs`): `pill` | `bar` (pionowa kreska, zakładki podkreślone) | `underline` | `prompt` (odwrócone kolory)
 - `titles` (nagłówek strony `PageTitle`): `plain` | `rule` (linia z akcentem) | `prompt` (`> Tytuł_`) | `glitch`
+- `motion` (ruch kafelków pulpitu przy przenoszeniu i zmianie rozmiaru; `frontend/src/motion.ts` mapuje wartość na przejście framer-motion):
+  `spring` (miękka sprężyna) | `smooth` (łagodny tween) | `snappy` (krótki, ostry) | `overshoot` (z przestrzeleniem, cyberpunk) | `stepped` (krokowy, terminal) | `minimal` (krótki, bez wybicia, wysoki kontrast).
+  Zmniejszony ruch systemu (`prefers-reduced-motion`) wyłącza animacje także w JS (`MotionConfig reducedMotion="user"`).
 Nowy wariant: dopisz wartość do `theme-personality.json` i reguły `[data-<klucz>="<wartość>"] …` w `styles.css`, sprawdź
 wszystkie motywy. Element, który ma zachować własny kształt (kafelek, przełącznik, dzień kalendarza), dostaje klasę `bare`
 (całkowicie poza regułami przycisków) albo `icon-btn`/`item`/`day` (wyłączone z wybranych wariantów).
@@ -98,7 +101,7 @@ w `frontend/` (wersja wydana ≥ 2 tygodnie temu); nie potrzebuje aliasu, bo imp
 ## 4. Nowy motyw
 
 1. Skopiuj `frontend/public/themes/default.json`, ustaw **wszystkie** tokeny (kolory jako `#rrggbb`), `colorScheme` zgodny z tłem,
-   oraz charakter (`buttons`, `cards`, `nav`, `titles`, fonty, `controlRadius`) — motyw ma się różnić kształtem, nie tylko kolorem.
+   oraz charakter (`buttons`, `cards`, `nav`, `titles`, `motion`, fonty, `controlRadius`) — motyw ma się różnić kształtem, nie tylko kolorem.
 2. Dopisz `{ "id", "name", "file" }` do `index.json` (nazwa po polsku).
 3. `cd frontend && npm run check:themes` — walidator (`scripts/check-themes.mjs`, część `npm run build`) sprawdza komplet tokenów
    i kontrast WCAG: tekst/tekst drugorzędny/akcent/błąd ≥ 4.5:1 na tłach, tekst na akcencie ≥ 4.5:1, statusy i fokus ≥ 3:1.

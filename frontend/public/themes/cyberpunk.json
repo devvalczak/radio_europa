@@ -29,5 +29,6 @@
   "buttons": "notched",
   "cards": "notched",
   "nav": "bar",
-  "titles": "glitch"
+  "titles": "glitch",
+  "motion": "overshoot"
 }

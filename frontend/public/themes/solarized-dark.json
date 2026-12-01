@@ -29,5 +29,6 @@
   "buttons": "outline",
   "cards": "outline",
   "nav": "underline",
-  "titles": "rule"
+  "titles": "rule",
+  "motion": "smooth"
 }
