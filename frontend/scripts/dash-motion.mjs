@@ -61,6 +61,23 @@ try {
   }, key);
   const differs = (a, b) => ["x", "y", "w", "h"].some((k) => Math.abs(a[k] - b[k]) > 1);
 
+  // nothing may be clipped: every tile body shows all its content, and tiles are a whole number of grid rows tall
+  const noClipping = async (page, tag, where) => {
+    const m = await measure(page);
+    const bad = await page.evaluate(() => [...document.querySelectorAll(".tile-slot")].filter((s) => {
+      const b = s.querySelector(".tile-body");
+      return b && b.scrollHeight > b.clientHeight + 1 && !b.querySelector(".chat, .ssh-widget-term");
+    }).map((s) => s.dataset.key));
+    if (bad.length) fail(tag, `${where}: content clipped in ${bad.join(", ")}`);
+    for (const s of m.slots) {
+      const n = Math.round((s.h + m.gap) / (m.row + m.gap));
+      if (!near(s.h, m.row * n + m.gap * (n - 1), 1.5)) fail(tag, `${where}: ${s.key} is ${s.h.toFixed(1)}px tall, not a whole number of grid rows`);
+    }
+    const notes = await page.locator('.tile-slot[data-key="notes.recent"] .tile-body button').first().boundingBox().catch(() => null);
+    const body = await page.locator('.tile-slot[data-key="notes.recent"] .tile-body').boundingBox().catch(() => null);
+    if (notes && body && notes.y + notes.height > body.y + body.height + 1) fail(tag, `${where}: the "Nowa notatka" button is cut off`);
+  };
+
   const runTheme = async (theme, { reduced = false, phone = false } = {}) => {
     const tag = `${theme.id}${phone ? "/phone" : ""}${reduced ? "/reduced" : ""}`;
     await reset();
@@ -85,10 +102,12 @@ try {
     for (const s of m.slots) {
       const it = layout.find((x) => `${x.module}.${x.widget}` === s.key);
       const [w, h] = span(it);
-      if (!near(s.w, m.cell * w + m.gap * (w - 1)) || (!phone && !near(s.h, m.row * h + m.gap * (h - 1))))
+      // width is exact; a tile may be taller than saved when its content needs more rows (whole rows, checked in noClipping)
+      if (!near(s.w, m.cell * w + m.gap * (w - 1)) || (!phone && s.h < m.row * h + m.gap * (h - 1) - 1.5))
         fail(tag, `${s.key} is ${s.w.toFixed(1)}x${s.h.toFixed(1)}px, expected ${w}x${h} units`);
     }
     if (m.n !== (phone ? 6 : 12)) fail(tag, `${m.n} columns`);
+    if (!phone) await noClipping(page, tag, "at rest");
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     if (overflow > 0) fail(tag, `horizontal overflow ${overflow}px`);
     if (phone) {
@@ -146,6 +165,8 @@ try {
     if (g.alpha < 0.01) fail(tag, "guide lines not visible at all");
     if (g.children > 0) fail(tag, `guide has ${g.children} child elements at rest (cells?)`);
     await page.screenshot({ path: join(out, `${theme.id}-edit.png`) });
+
+    await noClipping(page, tag, "edit mode");
 
     // 3. corner resize: +1 unit each way (clamped), saved, animated, settled
     const target = m.slots.find((s) => {

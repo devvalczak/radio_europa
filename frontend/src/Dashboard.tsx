@@ -7,7 +7,7 @@ import {
 import { LazyMotion, MotionConfig, domMax, m } from "framer-motion";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BlockData, Blocks } from "./Blocks";
-import { Bounds, Span, bucketOf, presetSpan, sameSpan, spanOf } from "./dashGrid";
+import { Bounds, Span, bucketOf, cols, fitUnits, presetSpan, sameSpan, spanOf } from "./dashGrid";
 import { ResizePreview, useResize } from "./dashResize";
 import { useMotion } from "./motion";
 import { t } from "./i18n";
@@ -69,10 +69,11 @@ function useNow(ms = 30000) {
   return now;
 }
 
-function Tile({ entry, item, editing, menu, handle, grip }: {
+function Tile({ entry, item, editing, menu, handle, grip, onFit }: {
   entry: CatalogEntry; item: LayoutItem; editing: boolean; menu: (updated: string) => MenuEntry[];
-  handle?: React.HTMLAttributes<HTMLElement>; grip?: React.ReactNode;
+  handle?: React.HTMLAttributes<HTMLElement>; grip?: React.ReactNode; onFit?: (units: number) => void;
 }) {
+  const tileRef = useRef<HTMLElement>(null);
   const [blocks, setBlocks] = useState<BlockData[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [updated, setUpdated] = useState<string | null>(null);
@@ -101,10 +102,29 @@ function Tile({ entry, item, editing, menu, handle, grip }: {
     };
   }, [load, entry.refresh, entry.module]);
 
+  // Rows are a fixed grid unit, so a tile whose content is taller than its saved size (an empty state with a button, a wider
+  // theme font) would be clipped: report how many whole units the content needs; the dashboard grows the tile to that.
+  useEffect(() => {
+    const tile = tileRef.current;
+    const blocksEl = tile?.querySelector<HTMLElement>(".tile-body > .blocks, .tile-body .blocks");
+    const grid = tile?.closest<HTMLElement>(".dash");
+    if (!tile || !grid || !onFit) return;
+    if (!blocksEl || cols() < 12) return onFit(0); // custom widgets fill the tile; on a phone rows grow with the content
+    const measure = () => {
+      const body = tile.querySelector<HTMLElement>(".tile-body");
+      if (body) onFit(fitUnits(tile.clientHeight - body.clientHeight + blocksEl.offsetHeight, grid));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(blocksEl);
+    ro.observe(tile);
+    return () => ro.disconnect();
+  }, [blocks, failed, updated, onFit]);
+
   const view = entry.views.find((v) => v.id === item.view);
   const stale = updated && entry.refresh && now - new Date(updated).getTime() > entry.refresh * 3000;
   return (
-    <section className={`card tile ${editing ? "editing" : ""}`} aria-label={entry.title}>
+    <section ref={tileRef} className={`card tile ${editing ? "editing" : ""}`} aria-label={entry.title}>
       <m.header layout="position" className="tile-head">
         {editing && <button type="button" className="bare drag-handle" aria-label={`${t.dash.dragHandle}: ${entry.title}`} {...handle}>⠿</button>}
         <a href={`#/${entry.module}`} title={entry.description}>
@@ -129,9 +149,9 @@ function Tile({ entry, item, editing, menu, handle, grip }: {
 }
 
 /** A tile's place in the grid. dnd-kit only reports which slot the pointer is over; framer-motion animates the move. */
-function Slot({ it, entry, span, editing, menu, grip, ghost }: {
+function Slot({ it, entry, span, editing, menu, grip, ghost, onFit }: {
   it: LayoutItem; entry: CatalogEntry; span: Span; editing: boolean; menu: (updated: string) => MenuEntry[];
-  grip: React.ReactNode; ghost: boolean;
+  grip: React.ReactNode; ghost: boolean; onFit: (units: number) => void;
 }) {
   const drag = useDraggable({ id: key(it), disabled: !editing });
   const drop = useDroppable({ id: key(it), disabled: !editing });
@@ -149,7 +169,7 @@ function Slot({ it, entry, span, editing, menu, grip, ghost }: {
       {...(editing ? drag.listeners : {})}
     >
       <Tile entry={entry} item={it} editing={editing} menu={menu} handle={drag.attributes as React.HTMLAttributes<HTMLElement>}
-        grip={editing ? grip : null} />
+        grip={editing ? grip : null} onFit={onFit} />
     </m.div>
   );
 }
@@ -247,6 +267,15 @@ export function Dashboard({ totpEnabled = true }: { totpEnabled?: boolean }) {
     }
   });
   const gridRef = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState<Record<string, number>>({}); // whole grid rows each tile's content needs (see Tile)
+  const fitters = useRef<Record<string, (units: number) => void>>({});
+  const onFit = (k: string) =>
+    (fitters.current[k] ??= (n: number) => setFit((f) => (f[k] === n ? f : { ...f, [k]: n })));
+  const spanNow = (it: LayoutItem): Span => {
+    const s = spanOf(it);
+    return { w: s.w, h: Math.max(s.h, fit[key(it)] ?? 0) }; // saved size is kept; the tile only grows while its content needs it
+  };
+  const boundsOf = (it: LayoutItem, b: Bounds): Bounds => ({ ...b, min: [b.min[0], Math.max(b.min[1], fit[key(it)] ?? 0)] });
   const transition = useMotion();
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
@@ -455,7 +484,7 @@ export function Dashboard({ totpEnabled = true }: { totpEnabled?: boolean }) {
                 const entry = entryOf(it);
                 if (!entry) return null;
                 const i = layout.findIndex((x) => key(x) === key(it));
-                const span = preview?.key === key(it) ? preview.span : spanOf(it);
+                const span = preview?.key === key(it) ? preview.span : spanNow(it);
                 return (
                   <Slot
                     key={key(it)}
@@ -464,10 +493,11 @@ export function Dashboard({ totpEnabled = true }: { totpEnabled?: boolean }) {
                     span={span}
                     editing={editing}
                     ghost={dragKey === key(it)}
+                    onFit={onFit(key(it))}
                     menu={tileMenu(it, i, entry)}
                     grip={resizable(entry) ? (
                       <ResizeGrip aria-label={`${t.dash.resize}: ${entry.title}`} title={t.dash.resizeHint}
-                        {...grip(key(it), spanOf(it), entry.bounds)} />
+                        {...grip(key(it), span, boundsOf(it, entry.bounds))} />
                     ) : null}
                   />
                 );

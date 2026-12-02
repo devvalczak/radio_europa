@@ -51,3 +51,9 @@ export function measureGrid(grid: HTMLElement): { cell: number; row: number; gap
 export function dragSpan(from: Span, dx: number, dy: number, m: { cell: number; row: number; gap: number }): Span {
   return { w: from.w + Math.round(dx / (m.cell + m.gap)), h: from.h + Math.round(dy / (m.row + m.gap)) };
 }
+
+/** Whole grid rows a tile needs to show `px` pixels of content without clipping it (n rows are n*row + (n-1)*gap tall). */
+export function fitUnits(px: number, grid: HTMLElement): number {
+  const m = measureGrid(grid);
+  return Math.max(1, Math.ceil((px - 0.5 + m.gap) / (m.row + m.gap)));
+}
