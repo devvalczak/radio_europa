@@ -3,8 +3,8 @@
 //   JARVIS_URL=http://localhost:5173 JARVIS_USER=owner JARVIS_PASSWORD=... \
 //     node scripts/dash-motion.mjs [out-dir]
 //
-// Checks (desktop 1280px unless noted): preset spans have the exact pixel size of the old 4-column grid; every helper
-// grid cell lines up with the tiles; the corner grip snaps to whole grid units and saves w/h; the move animates (a
+// Checks (desktop 1280px unless noted): preset spans have the exact pixel size of the old 4-column grid; the helper
+// grid is a faint background whose period matches the tiles; the corner grip snaps to whole grid units and saves w/h; the move animates (a
 // sample taken 40 ms after the drop differs from the settled position) and settles; reordering by drag is saved;
 // with prefers-reduced-motion nothing is animated; on a phone the page does not overflow.
 // Resets the account's saved dashboard layout. Needs Playwright + Chromium and an account without 2FA.
@@ -97,24 +97,54 @@ try {
       return errors.forEach((e) => fail(tag, `js error: ${e}`));
     }
 
-    // 2. edit mode: helper grid cells line up with the tiles
+    // 2. edit mode: the helper grid is a background of hairlines in the gaps; its period is one grid unit + gap, so every
+    //    tile starts on a period boundary. It must stay faint (line alpha <= 12%) and must not be made of cells.
     await page.getByRole("button", { name: "Dostosuj pulpit" }).click();
-    await page.waitForSelector(".dash-guide > i");
-    await page.waitForTimeout(300);
+    await page.waitForSelector(".dash-guide");
+    await page.waitForTimeout(400);
     m = await measure(page);
-    const guideOk = await page.evaluate(({ slots, step }) => {
-      const g = document.querySelector(".dash").getBoundingClientRect();
-      const cells = [...document.querySelectorAll(".dash-guide > i")];
-      let bad = 0;
-      for (const s of slots) {
-        const c = cells.find((i) => i.dataset.col === String(Math.round(s.x / step.x)) && i.dataset.row === String(Math.round(s.y / step.y)));
-        if (!c) { bad++; continue; }
-        const r = c.getBoundingClientRect();
-        if (Math.abs(r.left - g.left - s.x) > 1.5 || Math.abs(r.top - g.top - s.y) > 1.5) bad++;
-      }
-      return bad;
-    }, { slots: m.slots, step: { x: m.cell + m.gap, y: m.row + m.gap } });
-    if (guideOk) fail(tag, `${guideOk} tile(s) do not start on a helper grid cell`);
+    // measure the real pixels: hide the tiles, grab a one-pixel strip across the guide and find where the lines are
+    await page.addStyleTag({ content: // themes paint their own backdrop patterns (scanlines, grids): remove them so only the guide is measured
+      ".tile-slot { visibility: hidden !important; } .notice, .dash-guide { animation: none !important; } *:not(.dash-guide), *::before, *::after { background-image: none !important; } body::before, body::after, html::before, html::after, #root::before, #root::after { display: none !important; }" });
+    const gb = await page.locator(".dash").boundingBox();
+    const scan = async (clip, axis) => {
+      const png = (await page.screenshot({ clip })).toString("base64");
+      return page.evaluate(async ({ png, axis }) => {
+        const bmp = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
+        const c = new OffscreenCanvas(bmp.width, bmp.height).getContext("2d");
+        c.drawImage(bmp, 0, 0);
+        const d = c.getImageData(0, 0, bmp.width, bmp.height).data;
+        const n = axis === "x" ? bmp.width : bmp.height;
+        const at = (i) => [0, 1, 2].map((k) => d[(axis === "x" ? i : i * bmp.width) * 4 + k]);
+        const base = at(Math.floor(n * 0.5) - 20 >= 0 ? 1 : 0);
+        const diff = Array.from({ length: n }, (_, i) => Math.max(...at(i).map((v, k) => Math.abs(v - base[k]))));
+        return diff;
+      }, { png, axis });
+    };
+    const clusters = (diff, min) => {
+      const out = [];
+      let run = [];
+      diff.forEach((v, i) => (v >= min ? run.push([i, v]) : run.length && (out.push(run), (run = []))));
+      if (run.length) out.push(run);
+      return out.map((r) => ({ at: r.reduce((a, [i, v]) => a + i * v, 0) / r.reduce((a, [, v]) => a + v, 0) + 0.5, peak: Math.max(...r.map(([, v]) => v)) }));
+    };
+    const P = m.cell + m.gap, Q = m.row + m.gap;
+    const xs = clusters(await scan({ x: gb.x, y: gb.y + Q / 2, width: gb.width, height: 1 }, "x"), 2);
+    const ys = clusters(await scan({ x: gb.x + P / 2, y: gb.y, width: 1, height: Math.min(gb.height, Q * 6) }, "y"), 2);
+    const g = { alpha: Math.max(...xs.map((c) => c.peak), ...ys.map((c) => c.peak)) / 255, children: await page.locator(".dash-guide > *").count() };
+    const badX = xs.filter((c, i) => Math.abs(c.at - (P * (i + 1) - m.gap / 2)) > 1.2);
+    const badY = ys.filter((c, i) => Math.abs(c.at - (Q * (i + 1) - m.gap / 2)) > 1.2);
+    if (xs.length !== m.n - 1 || badX.length) fail(tag, `${xs.length} vertical guide lines (expected ${m.n - 1}), ${badX.length} off their gap centre`);
+    if (ys.length < 3 || badY.length) fail(tag, `${ys.length} horizontal guide lines, ${badY.length} off their gap centre`);
+    await page.addStyleTag({ content: ".tile-slot { visibility: visible !important; }" });
+    const off = m.slots.filter((s) => {
+      const fx = s.x % (m.cell + m.gap), fy = s.y % (m.row + m.gap);
+      return Math.min(fx, m.cell + m.gap - fx) > 1.5 || Math.min(fy, m.row + m.gap - fy) > 1.5;
+    });
+    if (off.length) fail(tag, `${off.length} tile(s) do not start on a guide period`);
+    if (g.alpha > 0.12) fail(tag, `guide lines too visible: contrast ${(g.alpha * 100).toFixed(1)}% of full range`);
+    if (g.alpha < 0.01) fail(tag, "guide lines not visible at all");
+    if (g.children > 0) fail(tag, `guide has ${g.children} child elements at rest (cells?)`);
     await page.screenshot({ path: join(out, `${theme.id}-edit.png`) });
 
     // 3. corner resize: +1 unit each way (clamped), saved, animated, settled
@@ -138,8 +168,9 @@ try {
       const w1 = Math.min(w0 + 1, b.max[0]), h1 = Math.min(h0 + 1, b.max[1]);
       const live = await sample(page, target.key);
       if (!near(live.w, m.cell * w1 + m.gap * (w1 - 1), 2)) fail(tag, `resize preview width ${live.w.toFixed(1)}, expected ${w1} units`);
-      const lit = await page.locator(".dash-guide > i.on").count();
-      if (lit !== w1 * h1) fail(tag, `${lit} highlighted helper cells, expected ${w1 * h1}`);
+      const tb = await page.locator(".dash-target").boundingBox();
+      if (!tb || !near(tb.width, m.cell * w1 + m.gap * (w1 - 1), 2) || !near(tb.height, m.row * h1 + m.gap * (h1 - 1), 2))
+        fail(tag, `target outline ${tb ? `${tb.width.toFixed(1)}x${tb.height.toFixed(1)}` : "missing"}, expected ${w1}x${h1} units`);
       await page.screenshot({ path: join(out, `${theme.id}-resize.png`) });
       await page.mouse.up();
       await page.waitForTimeout(700);
@@ -154,12 +185,20 @@ try {
     const cb = await c.boundingBox();
     const firstKey = before[0], secondKey = before[1];
     const rect0 = await sample(page, secondKey);
+    // record the tile's position on every frame, so the animation is seen however fast the theme's motion is
+    await page.evaluate((k) => {
+      window.__trace = [];
+      const tick = () => {
+        const el = document.querySelector(`.tile-slot[data-key="${k}"]`);
+        if (el) { const r = el.getBoundingClientRect(); window.__trace.push({ x: r.left, y: r.top, w: r.width, h: r.height }); }
+        window.__raf = requestAnimationFrame(tick);
+      };
+      tick();
+    }, secondKey);
     await page.mouse.move(ab.x + 40, ab.y + 10);
     await page.mouse.down();
     await page.mouse.move(ab.x + 60, ab.y + 20, { steps: 3 });
     await page.mouse.move(cb.x + cb.width / 2, cb.y + cb.height / 2, { steps: 12 });
-    await page.waitForTimeout(40);
-    const mid = await sample(page, secondKey);
     await page.screenshot({ path: join(out, `${theme.id}-drag.png`) });
     await page.waitForTimeout(500);
     const settledDuringDrag = await sample(page, secondKey);
@@ -170,8 +209,10 @@ try {
     const domOrder = await page.$$eval(".tile-slot", (els) => els.map((e) => e.dataset.key));
     if (domOrder.join() !== now.join()) fail(tag, "DOM order differs from the saved order");
     if (!differs(rect0, settledDuringDrag)) fail(tag, "the other tile did not make room during the drag");
-    if (!reduced && !differs(mid, settledDuringDrag)) fail(tag, "no animation: the tile was already at its final place 40 ms after the move");
-    if (reduced && differs(mid, settledDuringDrag)) fail(tag, "reduced motion: the tile was still moving 40 ms after the move");
+    const trace = await page.evaluate(() => (cancelAnimationFrame(window.__raf), window.__trace));
+    const between = trace.filter((r) => differs(r, rect0) && differs(r, settledDuringDrag));
+    if (!reduced && !between.length) fail(tag, "no animation: the tile never showed an in-between position while making room");
+    if (reduced && between.length) fail(tag, "reduced motion: the tile was seen between its two places");
     const stable1 = await sample(page, firstKey);
     await page.waitForTimeout(300);
     if (differs(stable1, await sample(page, firstKey))) fail(tag, "layout is not settled after the drop");

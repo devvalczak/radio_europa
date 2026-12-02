@@ -5,9 +5,9 @@ import {
   closestCenter, pointerWithin, useDraggable, useDroppable, useSensor, useSensors,
 } from "@dnd-kit/core";
 import { LazyMotion, MotionConfig, domMax, m } from "framer-motion";
-import { RefObject, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { BlockData, Blocks } from "./Blocks";
-import { Bounds, Span, bucketOf, measureGrid, presetSpan, sameSpan, spanOf } from "./dashGrid";
+import { Bounds, Span, bucketOf, presetSpan, sameSpan, spanOf } from "./dashGrid";
 import { ResizePreview, useResize } from "./dashResize";
 import { useMotion } from "./motion";
 import { t } from "./i18n";
@@ -154,28 +154,14 @@ function Slot({ it, entry, span, editing, menu, grip, ghost }: {
   );
 }
 
-/** Helper grid for edit mode: the same columns, rows and gap as the dashboard, so tiles visibly snap to it. */
-function DashGuide({ gridRef, target }: { gridRef: RefObject<HTMLDivElement>; target: ResizePreview | null }) {
-  const [dim, setDim] = useState({ cols: 12, rows: 0 });
-  useEffect(() => {
-    const el = gridRef.current;
-    if (!el) return;
-    const measure = () => {
-      const g = measureGrid(el);
-      setDim({ cols: g.cols, rows: Math.ceil((el.offsetHeight + g.gap) / (g.row + g.gap)) + 3 });
-    };
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [gridRef]);
-  const cells = [];
-  for (let r = 0; r < dim.rows; r++)
-    for (let c = 0; c < dim.cols; c++) {
-      const on = target && c >= target.col && c < target.col + target.span.w && r >= target.row && r < target.row + target.span.h;
-      cells.push(<i key={`${r}.${c}`} data-col={c} data-row={r} className={on ? "on" : undefined} />);
-    }
-  return <div className="dash-guide" aria-hidden="true">{cells}</div>;
+/** Helper grid for edit mode: hairlines in the gaps between grid units (a background, not cells), plus - while a tile is
+ * being resized - one outline where it will land. Same tracks as the dashboard, so the lines run between the tiles. */
+function DashGuide({ target }: { target: ResizePreview | null }) {
+  return (
+    <div className="dash-guide" aria-hidden="true">
+      {target && <i className="dash-target" style={{ gridColumn: `${target.col + 1} / span ${target.span.w}`, gridRow: `${target.row + 1} / span ${target.span.h}` }} />}
+    </div>
+  );
 }
 
 function Catalog({ catalog, layout, onAdd, onClose }: {
@@ -464,7 +450,7 @@ export function Dashboard({ totpEnabled = true }: { totpEnabled?: boolean }) {
             onDragCancel={dragCancel}
           >
             <div className={`dash ${editing ? "editing" : ""}`} ref={gridRef}>
-              {editing && guide && <DashGuide gridRef={gridRef} target={preview} />}
+              {editing && guide && <DashGuide target={preview} />}
               {(draft ?? layout).map((it) => {
                 const entry = entryOf(it);
                 if (!entry) return null;
