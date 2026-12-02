@@ -35,6 +35,7 @@ make migration m="opis"           # nowa migracja z różnic modeli (w kontenerz
 make new-module name=pogoda       # szkielet modułu zgodny z kontraktem
 cd frontend && npm run build      # tsc + vite build; npm run dev = serwer dev z proxy /api → :8000
 node frontend/scripts/dash-motion.mjs   # pomiar siatki, uchwytu i dragu pulpitu we wszystkich motywach (JARVIS_USER/PASSWORD konta bez 2FA)
+node frontend/scripts/dash-widgets.mjs  # każdy widget w presetach i rozmiarach pośrednich, 9 motywów + telefon: nic ucięte (nadpisuje układ pulpitu)
 ```
 
 Zależności testów: `pip install -r core/requirements-dev.txt`. Testy same ustawiają env (`core/tests/conftest.py`),

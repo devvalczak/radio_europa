@@ -24,16 +24,13 @@ export const clampSpan = (s: Span, b: Bounds, max = cols()): Span => ({
   h: Math.max(b.min[1], Math.min(b.max[1], Math.round(s.h))),
 });
 
-/** The preset a span is closest to: widget content is rendered for presets ("?size="), not for every span. */
+/** The preset a tile renders its content for ("?size="): the largest one that fits inside the span, or the smallest when none does.
+ * Widgets decide how many rows to return per preset, so "closest" could ask for more rows than an in-between tile has room for. */
 export function bucketOf(s: Span, sizes: string[]): string {
-  let best = sizes[0];
-  let bestD = Infinity;
-  for (const size of sizes) {
-    const p = presetSpan(size);
-    const d = (p.w - s.w) ** 2 + (p.h - s.h) ** 2;
-    if (d < bestD) [best, bestD] = [size, d];
-  }
-  return best;
+  const area = (z: string) => presetSpan(z).w * presetSpan(z).h;
+  const fits = sizes.filter((z) => presetSpan(z).w <= s.w && presetSpan(z).h <= s.h);
+  const pool = fits.length ? fits : [sizes.reduce((a, z) => (area(z) < area(a) ? z : a))];
+  return pool.reduce((a, z) => (area(z) > area(a) || (area(z) === area(a) && presetSpan(z).w > presetSpan(a).w) ? z : a));
 }
 
 export const sameSpan = (a: Span, b: Span) => a.w === b.w && a.h === b.h;
@@ -55,5 +52,5 @@ export function dragSpan(from: Span, dx: number, dy: number, m: { cell: number; 
 /** Whole grid rows a tile needs to show `px` pixels of content without clipping it (n rows are n*row + (n-1)*gap tall). */
 export function fitUnits(px: number, grid: HTMLElement): number {
   const m = measureGrid(grid);
-  return Math.max(1, Math.ceil((px - 0.5 + m.gap) / (m.row + m.gap)));
+  return Math.max(1, Math.ceil((px + 1 + m.gap) / (m.row + m.gap))); // +1px: content heights are rounded
 }

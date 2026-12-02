@@ -112,7 +112,7 @@ function Tile({ entry, item, editing, menu, handle, grip, onFit }: {
     if (!blocksEl || cols() < 12) return onFit(0); // custom widgets fill the tile; on a phone rows grow with the content
     const measure = () => {
       const body = tile.querySelector<HTMLElement>(".tile-body");
-      if (body) onFit(fitUnits(tile.clientHeight - body.clientHeight + blocksEl.offsetHeight, grid));
+      if (body) onFit(fitUnits(tile.clientHeight - body.clientHeight + blocksEl.getBoundingClientRect().height, grid));
     };
     measure();
     const ro = new ResizeObserver(measure);
