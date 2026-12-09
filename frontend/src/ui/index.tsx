@@ -69,6 +69,19 @@ export const CloseButton = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HT
 );
 CloseButton.displayName = "CloseButton";
 
+/** Corner grip for resizing a tile by dragging (the dashboard in edit mode). SVG, so it sits in the corner in every theme.
+ * Pointer and keyboard handling is the caller's (`useResize`); the button is focusable so arrow keys can resize too. */
+export const ResizeGrip = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLButtonElement>>(
+  ({ className = "", ...rest }, ref) => (
+    <button ref={ref} type="button" {...rest} className={`bare resize-grip ${className}`.trim()}>
+      <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+        <path d="M13 5L5 13M13 9l-4 4" />
+      </svg>
+    </button>
+  ),
+);
+ResizeGrip.displayName = "ResizeGrip";
+
 /** The field for a fresh second factor: a TOTP code, or the account password while 2FA is off (`needs` comes from the server).
  *  Sets type, keyboard and autocomplete the same way everywhere (Ustawienia, kopie, SSH). */
 export const CodeField = ({ needs, value, onChange, label, autoFocus, required }: {

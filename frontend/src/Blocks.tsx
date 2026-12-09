@@ -40,10 +40,10 @@ export function Blocks({ blocks, onChanged }: { blocks: BlockData[]; onChanged: 
                   const body = (
                     <>
                       <span className="grow">
-                        <span>{it.title}</span>
+                        <span title={it.title}>{it.title}</span>
                         {sub && <small className="muted block">{sub}</small>}
                       </span>
-                      {it.badge && <span className="tag">{it.badge}</span>}
+                      {it.badge && <span className="tag" title={it.badge}>{it.badge}</span>}
                     </>
                   );
                   return <li key={j}>{it.href ? <a href={it.href}>{body}</a> : body}</li>;

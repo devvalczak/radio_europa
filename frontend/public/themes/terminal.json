@@ -29,5 +29,6 @@
   "buttons": "bracket",
   "cards": "terminal",
   "nav": "prompt",
-  "titles": "prompt"
+  "titles": "prompt",
+  "motion": "stepped"
 }

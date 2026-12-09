@@ -174,3 +174,34 @@ def test_stored_layout_with_a_removed_view_is_repaired(authed):
         row.data = json.dumps([{"module": "notes", "widget": "recent", "size": "2x1", "view": "gone"}])
         db.commit()
     assert authed.get("/api/hub/layout").json()["items"][0]["view"] == "recent"
+
+
+def test_layout_span_is_validated_against_the_presets_box(authed):
+    cat = {(w["module"], w["widget"]): w for w in authed.get("/api/hub/widgets").json()}
+    w = cat[("notes", "recent")]
+    assert w["bounds"]["min"][0] % 3 == 0 and w["bounds"]["max"][0] >= w["bounds"]["min"][0]
+    item = {"module": "notes", "widget": "recent", "size": "2x1"}
+    lo, hi = w["bounds"]["min"], w["bounds"]["max"]
+    ok = {**item, "w": hi[0], "h": lo[1]}
+    assert authed.put("/api/hub/layout", json=[ok]).status_code == 200
+    got = authed.get("/api/hub/layout").json()["items"][0]
+    assert (got["w"], got["h"]) == (hi[0], lo[1])
+    assert authed.put("/api/hub/layout", json=[{**item, "w": hi[0] + 1, "h": lo[1]}]).status_code == 422
+    assert authed.put("/api/hub/layout", json=[{**item, "w": lo[0] - 1, "h": lo[1]}]).status_code == 422
+    assert authed.put("/api/hub/layout", json=[{**item, "w": hi[0]}]).status_code == 422  # only one of w/h
+
+
+def test_stored_layout_without_span_or_with_a_stale_span_is_repaired(authed):
+    import json
+
+    from app.db import SessionLocal
+    from app.models import UserLayout
+
+    authed.put("/api/hub/layout", json=[{"module": "notes", "widget": "recent", "size": "2x1"}])
+    assert authed.get("/api/hub/layout").json()["items"][0].get("w") is None  # old layouts keep the preset span
+    with SessionLocal() as db:
+        row = db.query(UserLayout).one()
+        row.data = json.dumps([{"module": "notes", "widget": "recent", "size": "2x1", "view": None, "w": 99, "h": 99}])
+        db.commit()
+    got = authed.get("/api/hub/layout").json()["items"][0]
+    assert "w" not in got and "h" not in got and got["size"] == "2x1"

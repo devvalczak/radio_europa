@@ -52,11 +52,34 @@ class TagsIn(BaseModel):
     tags: list[str] = Field(default_factory=list, max_length=links.MAX_TAGS + 8)
 
 
+# The dashboard grid is 12 columns (6 on a phone) of 1/3 of the old cell: a preset "2x1" is 6x3 units.
+# `size` stays one of the widget's presets (the "bucket" its content is rendered for); `w`/`h` are the exact
+# span in grid units, when the user dragged the corner handle. Without them the span is the preset x GRID_UNIT.
+GRID_UNIT = 3
+
+
+def size_bounds(sizes: list[str]) -> dict:
+    """Smallest and largest span (in grid units) a widget may take: the box around its declared presets."""
+    dims = [tuple(int(n) * GRID_UNIT for n in s.split("x")) for s in sizes]
+    return {"min": [min(d[0] for d in dims), min(d[1] for d in dims)],
+            "max": [max(d[0] for d in dims), max(d[1] for d in dims)]}
+
+
+def span_ok(w: int | None, h: int | None, bounds: dict) -> bool:
+    if w is None and h is None:
+        return True
+    if w is None or h is None:
+        return False
+    return bounds["min"][0] <= w <= bounds["max"][0] and bounds["min"][1] <= h <= bounds["max"][1]
+
+
 class LayoutItem(BaseModel):
     module: str
     widget: str
     size: str
     view: str | None = None
+    w: int | None = None
+    h: int | None = None
 
 
 def _resolve(prop: dict) -> dict:
@@ -76,7 +99,8 @@ def build_router(hub: Hub) -> APIRouter:
             for w in hub.manifests[m["id"]].get("widgets", []):
                 out.append({"module": m["id"], "module_name": m["name"], "widget": w["id"], "title": w["title"],
                             "description": w.get("description", ""), "views": w.get("views", []),
-                            "sizes": w["sizes"], "default": w["default"], "refresh": w.get("refresh", 0),
+                            "sizes": w["sizes"], "bounds": size_bounds(w["sizes"]), "default": w["default"],
+                            "refresh": w.get("refresh", 0),
                             "dashboard_order": w.get("dashboard_order")})
         return out
 
@@ -350,7 +374,11 @@ def build_router(hub: Hub) -> APIRouter:
             w = known.get((it["module"], it["widget"]))
             if w:  # drop widgets of modules that disappeared; repair sizes/views the manifest no longer allows
                 views = [v["id"] for v in w["views"]]
-                items.append({**it, "size": it["size"] if it["size"] in w["sizes"] else w["default"],
+                size_ok = it["size"] in w["sizes"]
+                keep = size_ok and span_ok(it.get("w"), it.get("h"), w["bounds"])
+                span = {"w": it["w"], "h": it["h"]} if keep and it.get("w") is not None else {}
+                items.append({**{k: v for k, v in it.items() if k not in ("w", "h")}, **span,
+                              "size": it["size"] if size_ok else w["default"],
                               "view": it.get("view") if it.get("view") in views else (views[0] if views else None)})
         return {"items": items, "saved": True}
 
@@ -371,12 +399,14 @@ def build_router(hub: Hub) -> APIRouter:
             w = known.get((it.module, it.widget))
             if w is None or it.size not in w["sizes"]:
                 raise HTTPException(422, f"invalid_layout_item:{it.module}.{it.widget}:{it.size}")
+            if not span_ok(it.w, it.h, w["bounds"]):
+                raise HTTPException(422, f"invalid_layout_size:{it.module}.{it.widget}:{it.w}x{it.h}")
             if it.view is not None and it.view not in [v["id"] for v in w["views"]]:
                 raise HTTPException(422, f"invalid_view:{it.module}.{it.widget}:{it.view}")
             if (it.module, it.widget) in seen:
                 raise HTTPException(422, "duplicate_widget")
             seen.add((it.module, it.widget))
-        data = json.dumps([i.model_dump() for i in items])
+        data = json.dumps([i.model_dump(exclude_none=True) | {"view": i.view} for i in items])
         row = db.get(UserLayout, user.id)
         if row is None:
             db.add(UserLayout(user_id=user.id, data=data))

@@ -2,5 +2,6 @@
   "buttons": ["soft", "solid", "outline", "pill", "bracket", "notched"],
   "cards": ["elevated", "flat", "outline", "brackets", "notched", "terminal"],
   "nav": ["pill", "bar", "underline", "prompt"],
-  "titles": ["plain", "rule", "prompt", "glitch"]
+  "titles": ["plain", "rule", "prompt", "glitch"],
+  "motion": ["spring", "smooth", "snappy", "overshoot", "stepped", "minimal"]
 }

@@ -6,6 +6,15 @@ Stan na koniec ostatniej sesji. Czytaj razem z `CLAUDE.md` (zasady, komendy, pu�
 
 - `main` = `claude/personal-dashboard-app-nted7h` (scalone na prośbę użytkownika 2026-11-30 po zielonych testach i buildzie; skrót w `git log`).
   Do `main` tylko na prośbę użytkownika.
+- **Pulpit: płynny ruch, drobniejsza siatka, siatka pomocnicza (gałąź `claude/personal-dashboard-app-nted7h`, jeszcze niescalona):**
+  siatka 12 kolumn (telefon 6), jednostka = 1/3 dawnej komórki (geometria presetów bez zmian co do piksela, brak migracji);
+  `@dnd-kit/core` (mysz + dotyk z opóźnieniem; kolejność z pierwotnego układu, zapis raz po upuszczeniu) + `framer-motion`
+  (`layout`, zawartość kafelka `layout="position"`, żeby nie rozciągała się przy zmianie rozmiaru); uchwyt w rogu `ResizeGrip`
+  (`@jarvis/ui`, `frontend/src/dashResize.ts`; strzałki ±1 jednostka, Esc anuluje; tylko tryb edycji, nie na telefonie);
+  siatka pomocnicza z przełącznikiem „Siatka”; osobowość motywu `motion` w 9 motywach. Zakres rozmiaru = ramka zadeklarowanych
+  presetów (np. pogoda 3–6 × 3), więc szerszy zakres wymaga osobnej decyzji (pole w manifeście). Menu „Przesuń wcześniej/dalej”
+  zostaje dla klawiatury (czujnika klawiatury dnd-kit nie podłączono). Pomiar: `frontend/scripts/dash-motion.mjs`
+  (9 motywów, telefon, ruch ograniczony). **Nieweryfikowane:** dotyk na telefonie (Safari), płynność na laptopie docelowym.
 - **Użytkownik NIE uruchomił jeszcze aplikacji** (wcześniejsza wersja tego pliku twierdziła inaczej — to był błąd). Nie ma więc
   wyniku Diagnostyki ani opinii z używania; nie wymyślaj ich i nie naprawiaj „na zapas”. Diagnostyki nie ruszamy, dopóki
   użytkownik sam nie wklei wyniku.
