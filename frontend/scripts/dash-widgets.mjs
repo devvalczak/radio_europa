@@ -26,6 +26,7 @@ const H = { "X-Jarvis": "1" };
 const UNIT = 3;
 const CUSTOM = new Set(["brief.today", "assistant.chat", "ssh.console"]); // own React components: they may scroll inside the tile
 let widgetCount = 0;
+let badgeCount = 0;
 const problems = [];
 const report = new Map(); // "module.widget WxH" -> notes
 const note = (k, v) => report.set(k, [...(report.get(k) ?? []), v]);
@@ -81,7 +82,18 @@ try {
         tiles: [...document.querySelectorAll(".tile-slot")].map((s) => {
           const b = s.querySelector(".tile-body");
           const r = s.getBoundingClientRect();
-          return { key: s.dataset.key, h: r.height, w: r.width, clipY: b.scrollHeight - b.clientHeight, clipX: b.scrollWidth - b.clientWidth };
+          // badges: whole inside their row, vertically centred, flush with the row's right edge, title not squeezed
+          const badges = [...s.querySelectorAll(".list li .tag")].map((g) => {
+            const lie = g.closest("li");
+            const lc = getComputedStyle(lie);
+            const lr = lie.getBoundingClientRect();
+            // content box: the first row has no top padding, so its box centre is not the text centre
+            const li = { top: lr.top + parseFloat(lc.paddingTop), height: lr.height - parseFloat(lc.paddingTop) - parseFloat(lc.paddingBottom), right: lr.right, width: lr.width };
+            const gr = g.getBoundingClientRect();
+            const t = g.closest("li").querySelector(".grow")?.getBoundingClientRect();
+            return { dy: Math.abs(gr.top + gr.height / 2 - (li.top + li.height / 2)), dx: li.right - gr.right, w: gr.width, titleW: t ? t.width : 999, liW: li.width };
+          });
+          return { key: s.dataset.key, h: r.height, w: r.width, clipY: b.scrollHeight - b.clientHeight, clipX: b.scrollWidth - b.clientWidth, badges };
         }),
       };
     });
@@ -94,6 +106,13 @@ try {
       if (!phone) {
         if (Math.abs(t.h - (r.row * n + r.gap * (n - 1))) > 1.5) problems.push(`${tag}: ${where} is ${t.h.toFixed(1)}px tall, not whole rows`);
         if (n > hSaved) note(where, `grew to ${n} rows (${tag})`);
+      }
+      for (const g of t.badges) {
+        badgeCount++;
+        if (g.dy > 2) problems.push(`${tag}: ${where} badge off-centre by ${g.dy.toFixed(1)}px`);
+        if (g.dx < -1 || g.dx > 2) problems.push(`${tag}: ${where} badge ${g.dx.toFixed(1)}px from the row's right edge`);
+        if (g.w > g.liW * 0.46) problems.push(`${tag}: ${where} badge ${g.w.toFixed(0)}px wide in a ${g.liW.toFixed(0)}px row`);
+        if (g.titleW < g.liW * 0.3) problems.push(`${tag}: ${where} title squeezed to ${g.titleW.toFixed(0)}px by the badge`);
       }
       if (t.clipX > 1) problems.push(`${tag}: ${where} content wider than the tile by ${t.clipX}px`);
       if (t.clipY > 1) {
@@ -109,6 +128,13 @@ try {
       const ctx = await browser.newContext({ viewport: phone ? { width: 390, height: 844 } : { width: 1280, height: 860 }, storageState: state });
       await ctx.addInitScript((id) => localStorage.setItem("jarvis.theme", id), theme.id);
       const page = await ctx.newPage();
+      // every list gets one row with a long badge (a calendar source label can be any length), so the badge rules are really exercised
+      await page.route(/\/api\/hub\/widgets\/[^/]+\/[^/?]+/, async (route) => {
+        const resp = await route.fetch();
+        const data = await resp.json().catch(() => null);
+        if (data?.blocks) for (const b of data.blocks) if (b.type === "list" && b.items?.length) b.items[0].badge = "Bardzo długa nazwa kalendarza zewnętrznego";
+        await route.fulfill({ response: resp, json: data ?? {} });
+      });
       const errors = [];
       page.on("pageerror", (e) => errors.push(e.message));
       for (let k = 0; k < (phone ? 1 : cases); k++) {
@@ -137,4 +163,4 @@ if (problems.length) {
   console.error(`Widget check failed (${uniq.length}):\n  ` + uniq.slice(0, 60).join("\n  "));
   process.exit(1);
 }
-console.log(`All ${widgetCount} widgets OK at presets and in-between sizes in ${themes.length} themes (+ phone).`);
+console.log(`All ${widgetCount} widgets OK at presets and in-between sizes in ${themes.length} themes (+ phone); ${badgeCount} badges checked.`);

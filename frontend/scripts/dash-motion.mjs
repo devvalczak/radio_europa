@@ -66,14 +66,16 @@ try {
     const m = await measure(page);
     const bad = await page.evaluate(() => [...document.querySelectorAll(".tile-slot")].filter((s) => {
       const b = s.querySelector(".tile-body");
-      return b && b.scrollHeight > b.clientHeight + 1 && !b.querySelector(".chat, .ssh-widget-term");
+      // own React components (chat, terminal, "Dzisiaj") scroll inside the tile by design; dash-widgets.mjs reports them
+      return b && b.scrollHeight > b.clientHeight + 1 && !b.querySelector(".chat, .ssh-widget-term") && s.dataset.key !== "brief.today";
     }).map((s) => s.dataset.key));
     if (bad.length) fail(tag, `${where}: content clipped in ${bad.join(", ")}`);
     for (const s of m.slots) {
       const n = Math.round((s.h + m.gap) / (m.row + m.gap));
       if (!near(s.h, m.row * n + m.gap * (n - 1), 1.5)) fail(tag, `${where}: ${s.key} is ${s.h.toFixed(1)}px tall, not a whole number of grid rows`);
     }
-    const notes = await page.locator('.tile-slot[data-key="notes.recent"] .tile-body button').first().boundingBox().catch(() => null);
+    const noteBtn = page.locator('.tile-slot[data-key="notes.recent"] .tile-body button').first();
+    const notes = (await noteBtn.count()) ? await noteBtn.boundingBox() : null; // only present while there are no notes: do not wait 30 s for it
     const body = await page.locator('.tile-slot[data-key="notes.recent"] .tile-body').boundingBox().catch(() => null);
     if (notes && body && notes.y + notes.height > body.y + body.height + 1) fail(tag, `${where}: the "Nowa notatka" button is cut off`);
   };
